@@ -56,12 +56,10 @@
       <button type="button" class="mic-btn" onclick="startVoice('b-phone')" title="إدخال صوتي">🎤</button>
     </div>
 
-    <label>تاريخ ميلاد المريض (شهر / سنة) *</label>
+    <label>عمر المريض (سنوات / شهور) *</label>
     <div class="row-btns">
-      <select id="b-month" required>
-        <option value="">الشهر</option>
-      </select>
-      <input type="number" id="b-year" required min="1900" max="2026" placeholder="السنة" style="flex:1">
+      <input type="number" id="b-years" required min="0" max="120" placeholder="السنوات">
+      <input type="number" id="b-months" required min="0" max="11" placeholder="الشهور">
     </div>
 
     <label>نوع الكشف *</label>
