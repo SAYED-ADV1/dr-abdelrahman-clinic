@@ -1,25 +1,25 @@
 // ============================================================
-// عيادتي - نظام إدارة العيادات
-// تسجيل الدخول: رقم موبايل أو إيميل + كلمة سر (مخزنة كـ hash)
+// عيادات دكتور عبد الرحمن وهبة - نظام إدارة العيادات
 // ============================================================
 
-// ---------- التهيئة ----------
 const app = firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const { FieldValue } = firebase.firestore;
 
 const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-// حساب الدكتور الثابت - يتغير من هنا لاحقاً
+const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const DEFAULT_APP_NAME = 'عيادات دكتور عبد الرحمن وهبة';
 const DOCTOR_LOGIN = '01148473470';
 const DOCTOR_PASSWORD = '123456';
 
-let currentUser = null;   // { id, name, role }
+let currentUser = null;
 let clinics = [];
 let todayBookings = [];
 let allPatients = [];
 let currentShift = null;
 let recognition = null;
 let listeningField = null;
+let appSettings = { appName: DEFAULT_APP_NAME, logo: '' };
 
 // ---------- أدوات ----------
 const $ = id => document.getElementById(id);
@@ -48,9 +48,75 @@ function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $('view-' + name).classList.add('active');
   window.scrollTo(0, 0);
-  if (name === 'book') loadClinicsForBooking();
+  if (name === 'book') { loadClinicsForBooking(); checkClinicDay(); }
 }
 function goHome() { showView('home'); }
+
+function birthLabel(b) {
+  if (b.birthMonth && b.birthYear) return `${b.birthMonth}/${b.birthYear}`;
+  return b.age ? `${b.age} سنة` : '-';
+}
+
+function clinicOpenToday(clinic) {
+  if (!clinic) return false;
+  if (!clinic.days || clinic.days.length === 0) return true;
+  return clinic.days.includes(new Date().getDay());
+}
+
+function checkClinicDay() {
+  const clinic = clinics.find(c => c.id === $('b-clinic').value);
+  const warn = $('clinic-day-warn');
+  const btn = $('book-submit');
+  if (!clinic) { warn.classList.add('hidden'); btn.disabled = false; return; }
+  if (clinicOpenToday(clinic)) {
+    warn.classList.add('hidden');
+    btn.disabled = false;
+  } else {
+    const days = (clinic.days || []).map(d => DAY_NAMES[d]).join('، ');
+    warn.textContent = `⚠️ العيادة غير متاحة اليوم — أيام العمل: ${days}`;
+    warn.classList.remove('hidden');
+    btn.disabled = true;
+  }
+}
+
+// ---------- اسم البرنامج والشعار ----------
+async function loadAppSettings() {
+  try {
+    const d = await db.collection('settings').doc('app').get();
+    if (d.exists) appSettings = { appName: DEFAULT_APP_NAME, logo: '', ...d.data() };
+  } catch (e) { /* نتجاهل */ }
+  applyAppSettings();
+}
+
+function applyAppSettings() {
+  const name = appSettings.appName || DEFAULT_APP_NAME;
+  $('app-name').textContent = name;
+  $('footer-app-name').textContent = name;
+  document.title = name;
+  $('app-logo').innerHTML = appSettings.logo
+    ? `<img src="${appSettings.logo}" alt="شعار">`
+    : '🏥';
+}
+
+async function saveAppSettings() {
+  const name = $('app-name-input').value.trim() || DEFAULT_APP_NAME;
+  const file = $('app-logo-input').files[0];
+
+  if (file) {
+    if (file.size > 500 * 1024) { toast('حجم الصورة كبير — استخدم صورة أصغر'); return; }
+    appSettings.logo = await new Promise(res => {
+      const r = new FileReader();
+      r.onload = e => res(e.target.result);
+      r.readAsDataURL(file);
+    });
+  }
+  appSettings.appName = name;
+  await db.collection('settings').doc('app').set(appSettings);
+  applyAppSettings();
+  $('logo-preview').innerHTML = appSettings.logo ? `<img src="${appSettings.logo}">` : '';
+  $('app-logo-input').value = '';
+  toast('تم حفظ إعدادات البرنامج');
+}
 
 // ---------- الإقلاع ----------
 async function boot() {
@@ -59,12 +125,25 @@ async function boot() {
       '<div style="background:#dc2626;color:#fff;text-align:center;padding:14px;font-size:15px;position:relative;z-index:400">⚠️ لازم تحط إعدادات Firebase في js/firebase-config.js الأول — شوف README-AR.md</div>');
     return;
   }
+  // ملء قائمة الشهور
+  const mSel = $('b-month');
+  MONTH_NAMES.forEach((m, i) => {
+    const o = document.createElement('option');
+    o.value = i + 1;
+    o.textContent = `${i + 1} - ${m}`;
+    mSel.appendChild(o);
+  });
+  try {
+    await loadAppSettings();
+  } catch (err) {
+    console.error(err);
+  }
   try {
     await seedDoctor();
   } catch (err) {
     console.error('seedDoctor error:', err);
     document.body.insertAdjacentHTML('afterbegin',
-      `<div style="background:#dc2626;color:#fff;text-align:center;padding:14px;font-size:15px;position:relative;z-index:400">⚠️ خطأ في الاتصال بـ Firebase: ${err.message}<br><small>تأكد إن Firestore Database متفعلة وإن Rules مظبوطة (شوف README-AR.md)</small></div>`);
+      `<div style="background:#dc2626;color:#fff;text-align:center;padding:14px;font-size:15px;position:relative;z-index:400">⚠️ خطأ في الاتصال بـ Firebase: ${err.message}<br><small>تأكد إن Firestore Database متفعلة وإن Rules مظبوطة</small></div>`);
   }
   const saved = localStorage.getItem('clinic_session');
   if (saved) {
@@ -82,14 +161,13 @@ async function boot() {
   showView('home');
 }
 
-// إنشاء حساب الدكتور الثابت أول مرة
 async function seedDoctor() {
   const ref = db.collection('accounts').doc(DOCTOR_LOGIN);
   const doc = await ref.get();
   if (!doc.exists) {
     await ref.set({
       passHash: await sha256(DOCTOR_PASSWORD),
-      name: 'الدكتور',
+      name: 'الدكتور عبد الرحمن وهبة',
       role: 'doctor',
       createdAt: FieldValue.serverTimestamp()
     });
@@ -153,35 +231,43 @@ async function loadClinicsForBooking() {
 }
 
 // ---------- حجز موعد ----------
-function generateBookingNumber() {
-  const d = new Date();
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `BK-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${rand}`;
-}
-
 $('booking-form').addEventListener('submit', async e => {
   e.preventDefault();
   const clinicId = $('b-clinic').value;
   const clinic = clinics.find(c => c.id === clinicId);
   if (!clinic) { toast('اختر العيادة'); return; }
+  if (!clinicOpenToday(clinic)) { toast('العيادة غير متاحة اليوم'); return; }
 
-  let number;
-  for (let i = 0; i < 5; i++) {
-    number = generateBookingNumber();
-    const exists = await db.collection('bookings').doc(number).get();
-    if (!exists.exists) break;
-    if (i === 4) { toast('خطأ: تعذر توليد رقم حجز فريد'); return; }
+  const birthMonth = parseInt($('b-month').value);
+  const birthYear = parseInt($('b-year').value);
+  if (!birthMonth || !birthYear) { toast('اكتب تاريخ الميلاد (شهر وسنة)'); return; }
+
+  // رقم حجز يومي يبدأ من 1 - العداد في counters/{date}
+  const date = todayStr();
+  let seq;
+  try {
+    seq = await db.runTransaction(async tx => {
+      const ref = db.collection('counters').doc(date);
+      const snap = await tx.get(ref);
+      const next = (snap.exists ? (snap.data().last || 0) : 0) + 1;
+      tx.set(ref, { last: next, date }, { merge: true });
+      return next;
+    });
+  } catch (err) {
+    toast('خطأ في توليد رقم الحجز: ' + err.message);
+    return;
   }
 
   const data = {
-    number,
+    seq,
     patientName: $('b-name').value.trim(),
     phone: $('b-phone').value.trim(),
-    age: parseInt($('b-age').value),
+    birthMonth,
+    birthYear,
     visitType: $('b-type').value,
     clinicId: clinic.id,
     clinicName: clinic.name,
-    date: todayStr(),
+    date,
     status: 'new',
     paymentStatus: 'unpaid',
     fee: 0,
@@ -191,10 +277,10 @@ $('booking-form').addEventListener('submit', async e => {
   };
 
   try {
-    await db.collection('bookings').doc(number).set(data);
+    await db.collection('bookings').doc(`${date}-${seq}`).set(data);
     $('booking-form').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
-    $('booking-number').textContent = number;
+    $('booking-number').textContent = seq;
     window.scrollTo(0, 0);
   } catch (err) {
     toast('حدث خطأ أثناء الحجز: ' + err.message);
@@ -207,37 +293,55 @@ function resetBooking() {
   $('booking-success').classList.add('hidden');
 }
 
-// ---------- استعلام عن الحجز ----------
+// ---------- استعلام عن الحجز (رقم / اسم / تليفون) ----------
+async function searchBookings(q) {
+  const results = new Map();
+  const add = docs => docs.forEach(d => results.set(d.id, { id: d.id, ...d.data() }));
+  try {
+    add((await db.collection('bookings').where('phone', '==', q).get()).docs);
+    add((await db.collection('bookings')
+      .where('patientName', '>=', q)
+      .where('patientName', '<=', q + '')
+      .get()).docs);
+    if (/^\d+$/.test(q)) {
+      add((await db.collection('bookings').where('seq', '==', parseInt(q)).get()).docs);
+    }
+  } catch (err) { /* تجاهل */ }
+  return [...results.values()]
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.seq || 0) - (a.seq || 0))
+    .slice(0, 10);
+}
+
+function bookingCardHTML(b, showDate = true) {
+  return `
+    <div class="info-row"><span class="label">رقم الحجز</span><span>#${b.seq}</span></div>
+    <div class="info-row"><span class="label">اسم المريض</span><span>${b.patientName}</span></div>
+    <div class="info-row"><span class="label">رقم الهاتف</span><span>${b.phone}</span></div>
+    <div class="info-row"><span class="label">تاريخ الميلاد</span><span>${birthLabel(b)}</span></div>
+    <div class="info-row"><span class="label">نوع الكشف</span><span>${b.visitType}</span></div>
+    <div class="info-row"><span class="label">العيادة</span><span>${b.clinicName}</span></div>
+    ${showDate ? `<div class="info-row"><span class="label">التاريخ</span><span>${b.date}</span></div>` : ''}
+    <div class="info-row"><span class="label">حالة الحجز</span><span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></div>`;
+}
+
 $('inquiry-form').addEventListener('submit', async e => {
   e.preventDefault();
-  const num = $('i-number').value.trim();
-  const phone = $('i-phone').value.trim();
+  const q = $('i-query').value.trim();
   const result = $('inquiry-result');
   result.classList.add('hidden');
+  if (!q) return;
 
   try {
-    const doc = await db.collection('bookings').doc(num).get();
-    if (!doc.exists) {
-      result.innerHTML = '<p class="empty-msg">لا يوجد حجز بهذا الرقم</p>';
-      result.classList.remove('hidden');
-      return;
+    const results = await searchBookings(q);
+    if (!results.length) {
+      result.innerHTML = '<p class="empty-msg">لا توجد نتائج مطابقة</p>';
+    } else {
+      result.innerHTML = results.map(b => `
+        <div style="border-top:2px solid var(--border);padding-top:12px;margin-top:12px">
+          <h3 style="color:var(--primary);margin-bottom:8px">حجز #${b.seq} — ${b.date}</h3>
+          ${bookingCardHTML(b)}
+        </div>`).join('');
     }
-    const b = doc.data();
-    if (b.phone !== phone) {
-      result.innerHTML = '<p class="empty-msg">رقم الهاتف غير مطابق لهذا الحجز</p>';
-      result.classList.remove('hidden');
-      return;
-    }
-    result.innerHTML = `
-      <h3>نتيجة الاستعلام</h3>
-      <div class="info-row"><span class="label">رقم الحجز</span><span>${b.number}</span></div>
-      <div class="info-row"><span class="label">اسم المريض</span><span>${b.patientName}</span></div>
-      <div class="info-row"><span class="label">رقم الهاتف</span><span>${b.phone}</span></div>
-      <div class="info-row"><span class="label">العمر</span><span>${b.age} سنة</span></div>
-      <div class="info-row"><span class="label">نوع الكشف</span><span>${b.visitType}</span></div>
-      <div class="info-row"><span class="label">العيادة</span><span>${b.clinicName}</span></div>
-      <div class="info-row"><span class="label">تاريخ الحجز</span><span>${b.date}</span></div>
-      <div class="info-row"><span class="label">حالة الحجز</span><span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></div>`;
     result.classList.remove('hidden');
   } catch (err) {
     toast('حدث خطأ: ' + err.message);
@@ -282,6 +386,7 @@ function showLoginError(msg) {
 
 // ---------- لوحة التحكم ----------
 async function enterDashboard() {
+  await loadAppSettings();
   await loadClinics();
   $('dash-greeting').textContent = `أهلاً، ${currentUser.name}`;
   $('dash-role').textContent = currentUser.role === 'doctor' ? 'دكتور' : 'ممرض / موظف';
@@ -289,8 +394,11 @@ async function enterDashboard() {
   const isDoctor = currentUser.role === 'doctor';
   $('doctor-settings').classList.toggle('hidden', !isDoctor);
   $('doctor-staff').classList.toggle('hidden', !isDoctor);
+  $('doctor-app-settings').classList.toggle('hidden', !isDoctor);
 
   $('set-name').value = currentUser.name || '';
+  $('app-name-input').value = appSettings.appName || DEFAULT_APP_NAME;
+  $('logo-preview').innerHTML = appSettings.logo ? `<img src="${appSettings.logo}">` : '';
 
   if (isDoctor) {
     renderClinicsManager();
@@ -312,6 +420,7 @@ async function loadTodayData() {
     db.collection('shifts').doc(t).get()
   ]);
   todayBookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  todayBookings.sort((a, b) => (a.seq || 0) - (b.seq || 0));
   currentShift = sSnap.exists ? { id: sSnap.id, ...sSnap.data() } : null;
   renderToday();
   renderShiftButton();
@@ -327,12 +436,12 @@ function renderToday() {
   list.innerHTML = todayBookings.map(b => `
     <div class="booking-card" data-id="${b.id}">
       <div class="b-head">
-        <span class="b-name">${b.patientName}</span>
-        <span class="b-num">${b.number}</span>
+        <span class="b-name">#${b.seq} — ${b.patientName}</span>
+        <span class="b-num">${b.date}</span>
       </div>
       <div class="b-info">
         <span>📞 ${b.phone}</span>
-        <span>🎂 ${b.age} سنة</span>
+        <span>🗓️ ${birthLabel(b)}</span>
         <span>🏥 ${b.clinicName}</span>
         <span>📋 ${b.visitType}</span>
       </div>
@@ -447,11 +556,9 @@ async function searchArchive() {
   let results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
   if (patient) {
-    const p = patient.toLowerCase();
-    results = results.filter(b =>
-      b.patientName.toLowerCase().includes(p) || b.phone.includes(patient));
+    results = (await searchBookings(patient)).filter(b => !date || b.date === date);
   }
-  results.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  results.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.seq || 0) - (a.seq || 0));
 
   if (!results.length) {
     list.innerHTML = '<p class="empty-msg">لا توجد نتائج</p>';
@@ -460,12 +567,12 @@ async function searchArchive() {
   list.innerHTML = results.map(b => `
     <div class="booking-card">
       <div class="b-head">
-        <span class="b-name">${b.patientName}</span>
-        <span class="b-num">${b.number} — ${b.date}</span>
+        <span class="b-name">#${b.seq} — ${b.patientName}</span>
+        <span class="b-num">${b.date}</span>
       </div>
       <div class="b-info">
         <span>📞 ${b.phone}</span>
-        <span>🎂 ${b.age} سنة</span>
+        <span>🗓️ ${birthLabel(b)}</span>
         <span>🏥 ${b.clinicName}</span>
         <span>📋 ${b.visitType}</span>
       </div>
@@ -490,7 +597,7 @@ async function loadPatients() {
   snap.docs.forEach(d => {
     const b = d.data();
     const key = b.phone || b.patientName;
-    if (!map[key]) map[key] = { name: b.patientName, phone: b.phone, age: b.age, visits: [] };
+    if (!map[key]) map[key] = { name: b.patientName, phone: b.phone, birth: birthLabel(b), visits: [] };
     map[key].visits.push(b);
     if (b.diagnosis) { map[key].diagnosis = b.diagnosis; map[key].treatment = b.treatment; }
     map[key].lastDate = (map[key].lastDate || '') > (b.date || '') ? map[key].lastDate : (b.date || '');
@@ -515,7 +622,7 @@ function renderPatients() {
         <span class="p-name">${p.name}</span>
         <span class="status-badge status-confirmed">${p.visits.length} زيارة</span>
       </div>
-      <div class="p-meta">📞 ${p.phone || '-'} — 🎂 ${p.age} سنة — آخر زيارة: ${p.lastDate || '-'}</div>
+      <div class="p-meta">📞 ${p.phone || '-'} — 🗓️ ${p.birth} — آخر زيارة: ${p.lastDate || '-'}</div>
       ${p.diagnosis ? `<div class="p-diag"><strong>آخر تشخيص:</strong> ${p.diagnosis}<br><strong>العلاج:</strong> ${p.treatment || '-'}</div>` : '<div class="p-meta">لا يوجد تشخيص مسجل</div>'}
     </div>`).join('');
 }
