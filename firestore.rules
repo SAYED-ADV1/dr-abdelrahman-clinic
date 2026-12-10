@@ -1,0 +1,36 @@
+// Firestore Security Rules — PASTE in Firebase Console → Firestore → Rules
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // accounts: تسجيل الدخول بيقرأ المستند مباشرة بالرقم/الإيميل (get)
+    // - get مسموح للكل (مطلوب لتسجيل الدخول)
+    // - list ممنوع عشان حدش يسحب كل الحسابات وكلمات السر
+    // - الكتابة مفتوحة لأن الدكتور بيضيف حسابات من التطبيق
+    match /accounts/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if true;
+    }
+
+    // staff: أسماء الموظفين بدون كلمات سر - للعرض في لوحة الدكتور
+    match /staff/{id} {
+      allow read, write: if true;
+    }
+
+    // الحجوزات: الحجز والاستعلام والموظفين
+    match /bookings/{id} {
+      allow read, write: if true;
+    }
+
+    // العيادات
+    match /clinics/{id} {
+      allow read, write: if true;
+    }
+
+    // الورديات (تقفيل/غلق الشفت)
+    match /shifts/{id} {
+      allow read, write: if true;
+    }
+  }
+}

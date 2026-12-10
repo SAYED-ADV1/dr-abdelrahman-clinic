@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>عيادتي - نظام إدارة العيادات</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a73e8">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ====== الصفحة الرئيسية: خياران ====== -->
+<section id="view-home" class="view active">
+  <div class="home-hero">
+    <div class="logo">🏥</div>
+    <h1 id="app-name">عيادتي</h1>
+    <p class="subtitle">نظام إدارة وحجز مواعيد العيادات</p>
+  </div>
+  <div class="home-options">
+    <button class="option-card" onclick="showView('book')">
+      <span class="option-icon">📅</span>
+      <span class="option-title">حجز موعد كشف</span>
+      <span class="option-desc">احجز موعدك الآن بكل سهولة</span>
+    </button>
+    <button class="option-card" onclick="showView('login')">
+      <span class="option-icon">👨‍⚕️</span>
+      <span class="option-title">تسجيل دخول</span>
+      <span class="option-desc">للطبيب والممرضين</span>
+    </button>
+  </div>
+</section>
+
+<!-- ====== حجز موعد ====== -->
+<section id="view-book" class="view">
+  <header class="topbar">
+    <button class="back-btn" onclick="goHome()">→ رجوع</button>
+    <h2>حجز موعد كشف</h2>
+  </header>
+  <form id="booking-form" class="form-card">
+    <label>اسم المريض *</label>
+    <div class="input-mic">
+      <input type="text" id="b-name" required placeholder="الاسم بالكامل">
+      <button type="button" class="mic-btn" onclick="startVoice('b-name')" title="إدخال صوتي">🎤</button>
+    </div>
+
+    <label>رقم الهاتف *</label>
+    <div class="input-mic">
+      <input type="tel" id="b-phone" required placeholder="01xxxxxxxxx">
+      <button type="button" class="mic-btn" onclick="startVoice('b-phone')" title="إدخال صوتي">🎤</button>
+    </div>
+
+    <label>عمر المريض *</label>
+    <div class="input-mic">
+      <input type="number" id="b-age" required min="0" max="150" placeholder="مثال: 30">
+      <button type="button" class="mic-btn" onclick="startVoice('b-age')" title="إدخال صوتي">🎤</button>
+    </div>
+
+    <label>نوع الكشف *</label>
+    <select id="b-type" required>
+      <option value="">اختر نوع الكشف</option>
+      <option value="كشف">كشف</option>
+      <option value="استشارة">استشارة</option>
+    </select>
+
+    <label>العيادة *</label>
+    <select id="b-clinic" required>
+      <option value="">اختر العيادة</option>
+    </select>
+
+    <button type="submit" class="btn-primary">تأكيد الحجز</button>
+  </form>
+
+  <!-- رسالة نجاح الحجز -->
+  <div id="booking-success" class="success-card hidden">
+    <div class="success-icon">✅</div>
+    <h3>تم الحجز</h3>
+    <p>نشكركم لثقتكم</p>
+    <div class="booking-number-box">
+      <span>رقم الحجز:</span>
+      <strong id="booking-number"></strong>
+    </div>
+    <button class="btn-primary" onclick="showView('inquiry')">استعلام عن الحجز</button>
+    <button class="btn-secondary" onclick="resetBooking()">حجز موعد آخر</button>
+  </div>
+</section>
+
+<!-- ====== استعلام عن الحجز ====== -->
+<section id="view-inquiry" class="view">
+  <header class="topbar">
+    <button class="back-btn" onclick="goHome()">→ رجوع</button>
+    <h2>استعلام عن الحجز</h2>
+  </header>
+  <form id="inquiry-form" class="form-card">
+    <label>رقم الحجز</label>
+    <input type="text" id="i-number" required placeholder="مثال: BK-20261209-1234">
+    <label>رقم الهاتف</label>
+    <input type="tel" id="i-phone" required placeholder="رقم الهاتف المسجل">
+    <button type="submit" class="btn-primary">استعلام</button>
+  </form>
+  <div id="inquiry-result" class="result-card hidden"></div>
+</section>
+
+<!-- ====== تسجيل دخول ====== -->
+<section id="view-login" class="view">
+  <header class="topbar">
+    <button class="back-btn" onclick="goHome()">→ رجوع</button>
+    <h2>تسجيل دخول</h2>
+  </header>
+  <form id="login-form" class="form-card">
+    <label>اسم المستخدم / رقم الهاتف / البريد الإلكتروني</label>
+    <input type="text" id="l-user" required placeholder="أدخل اسم المستخدم">
+    <label>كلمة السر</label>
+    <input type="password" id="l-pass" required placeholder="••••••">
+    <button type="submit" class="btn-primary">دخول</button>
+  </form>
+  <p id="login-error" class="error-msg hidden"></p>
+</section>
+
+<!-- ====== لوحة تحكم الموظفين ====== -->
+<section id="view-dashboard" class="view">
+  <header class="topbar dash-topbar">
+    <div>
+      <h2 id="dash-greeting">لوحة التحكم</h2>
+      <span id="dash-role" class="role-badge"></span>
+    </div>
+    <button class="btn-shift" id="shift-btn" onclick="handleShift()">تقفيل الشفت</button>
+  </header>
+
+  <nav class="dash-tabs">
+    <button class="tab active" data-tab="today" onclick="switchTab('today')">حجوزات اليوم</button>
+    <button class="tab" data-tab="archive" onclick="switchTab('archive')">الأرشيف</button>
+    <button class="tab" data-tab="patients" onclick="switchTab('patients')">المرضى</button>
+    <button class="tab" data-tab="settings" onclick="switchTab('settings')">الإعدادات</button>
+  </nav>
+
+  <!-- تبويب حجوزات اليوم -->
+  <div id="tab-today" class="tab-content">
+    <div id="today-list" class="booking-list"></div>
+  </div>
+
+  <!-- تبويب الأرشيف -->
+  <div id="tab-archive" class="tab-content hidden">
+    <div class="form-card">
+      <label>الاستعلام بتاريخ</label>
+      <input type="date" id="arch-date">
+      <label>أو الاستعلام عن مريض</label>
+      <input type="text" id="arch-patient" placeholder="اسم المريض أو رقم الهاتف">
+      <div class="row-btns">
+        <button class="btn-primary" onclick="searchArchive()">بحث</button>
+        <button class="btn-secondary" onclick="clearArchive()">مسح</button>
+      </div>
+    </div>
+    <div id="archive-list" class="booking-list"></div>
+  </div>
+
+  <!-- تبويب المرضى -->
+  <div id="tab-patients" class="tab-content hidden">
+    <div class="form-card">
+      <input type="text" id="pat-search" placeholder="ابحث باسم المريض أو رقم الهاتف" oninput="renderPatients()">
+    </div>
+    <div id="patients-list" class="patient-list"></div>
+  </div>
+
+  <!-- تبويب الإعدادات -->
+  <div id="tab-settings" class="tab-content hidden">
+    <div class="form-card">
+      <h3>تغيير بيانات الحساب</h3>
+      <label>الاسم الظاهر</label>
+      <input type="text" id="set-name">
+      <label>كلمة السر الجديدة</label>
+      <input type="password" id="set-pass" placeholder="اتركها فارغة لعدم التغيير">
+      <button class="btn-primary" onclick="saveSettings()">حفظ</button>
+      <button class="btn-danger" onclick="logout()">تسجيل خروج</button>
+    </div>
+
+    <div id="doctor-settings" class="form-card hidden">
+      <h3>إدارة العيادات</h3>
+      <div id="clinics-list"></div>
+      <label>اسم العيادة الجديد</label>
+      <input type="text" id="new-clinic-name" placeholder="مثال: عيادة الباطنة">
+      <label>أيام العمل (حدد الأيام)</label>
+      <div id="clinic-days" class="days-picker"></div>
+      <button class="btn-primary" onclick="addClinic()">إضافة العيادة</button>
+    </div>
+
+    <div id="doctor-staff" class="form-card hidden">
+      <h3>إضافة حساب ممرض/موظف</h3>
+      <label>الاسم</label>
+      <input type="text" id="st-name" placeholder="اسم الموظف">
+      <label>اسم المستخدم (هاتف أو إيميل)</label>
+      <input type="text" id="st-user" placeholder="مثال: 01001234567">
+      <label>كلمة السر</label>
+      <input type="password" id="st-pass">
+      <button class="btn-primary" onclick="addStaff()">إضافة الحساب</button>
+      <div id="staff-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ====== فوتر ====== -->
+<footer class="app-footer">
+  <span id="footer-app-name">عيادتي</span> © 2026 — جميع الحقوق محفوظة
+</footer>
+
+<div id="toast" class="toast hidden"></div>
+<div id="voice-indicator" class="voice-indicator hidden">🎤 جاري الاستماع...</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
