@@ -7,7 +7,6 @@ const db = firebase.firestore();
 const { FieldValue } = firebase.firestore;
 
 const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DEFAULT_APP_NAME = 'عيادات دكتور عبد الرحمن وهبة';
 const DOCTOR_LOGIN = '01148473470';
 const DOCTOR_PASSWORD = '123456';
@@ -52,7 +51,13 @@ function showView(name) {
 }
 function goHome() { showView('home'); }
 
-function birthLabel(b) {
+function ageLabel(b) {
+  if (b.ageYears != null || b.ageMonths != null) {
+    const parts = [];
+    if (b.ageYears) parts.push(`${b.ageYears} سنة`);
+    if (b.ageMonths) parts.push(`${b.ageMonths} شهر`);
+    return parts.join(' و') || 'أقل من شهر';
+  }
   if (b.birthMonth && b.birthYear) return `${b.birthMonth}/${b.birthYear}`;
   return b.age ? `${b.age} سنة` : '-';
 }
@@ -125,14 +130,6 @@ async function boot() {
       '<div style="background:#dc2626;color:#fff;text-align:center;padding:14px;font-size:15px;position:relative;z-index:400">⚠️ لازم تحط إعدادات Firebase في js/firebase-config.js الأول — شوف README-AR.md</div>');
     return;
   }
-  // ملء قائمة الشهور
-  const mSel = $('b-month');
-  MONTH_NAMES.forEach((m, i) => {
-    const o = document.createElement('option');
-    o.value = i + 1;
-    o.textContent = `${i + 1} - ${m}`;
-    mSel.appendChild(o);
-  });
   try {
     await loadAppSettings();
   } catch (err) {
@@ -238,9 +235,9 @@ $('booking-form').addEventListener('submit', async e => {
   if (!clinic) { toast('اختر العيادة'); return; }
   if (!clinicOpenToday(clinic)) { toast('العيادة غير متاحة اليوم'); return; }
 
-  const birthMonth = parseInt($('b-month').value);
-  const birthYear = parseInt($('b-year').value);
-  if (!birthMonth || !birthYear) { toast('اكتب تاريخ الميلاد (شهر وسنة)'); return; }
+  const ageYears = parseInt($('b-years').value);
+  const ageMonths = parseInt($('b-months').value);
+  if (isNaN(ageYears) || isNaN(ageMonths)) { toast('اكتب عمر المريض (سنوات وشهور)'); return; }
 
   // رقم حجز يومي يبدأ من 1 - العداد في counters/{date}
   const date = todayStr();
@@ -262,8 +259,8 @@ $('booking-form').addEventListener('submit', async e => {
     seq,
     patientName: $('b-name').value.trim(),
     phone: $('b-phone').value.trim(),
-    birthMonth,
-    birthYear,
+    ageYears,
+    ageMonths,
     visitType: $('b-type').value,
     clinicId: clinic.id,
     clinicName: clinic.name,
@@ -317,7 +314,7 @@ function bookingCardHTML(b, showDate = true) {
     <div class="info-row"><span class="label">رقم الحجز</span><span>#${b.seq}</span></div>
     <div class="info-row"><span class="label">اسم المريض</span><span>${b.patientName}</span></div>
     <div class="info-row"><span class="label">رقم الهاتف</span><span>${b.phone}</span></div>
-    <div class="info-row"><span class="label">تاريخ الميلاد</span><span>${birthLabel(b)}</span></div>
+    <div class="info-row"><span class="label">العمر</span><span>${ageLabel(b)}</span></div>
     <div class="info-row"><span class="label">نوع الكشف</span><span>${b.visitType}</span></div>
     <div class="info-row"><span class="label">العيادة</span><span>${b.clinicName}</span></div>
     ${showDate ? `<div class="info-row"><span class="label">التاريخ</span><span>${b.date}</span></div>` : ''}
@@ -441,7 +438,7 @@ function renderToday() {
       </div>
       <div class="b-info">
         <span>📞 ${b.phone}</span>
-        <span>🗓️ ${birthLabel(b)}</span>
+        <span>🗓️ ${ageLabel(b)}</span>
         <span>🏥 ${b.clinicName}</span>
         <span>📋 ${b.visitType}</span>
       </div>
@@ -572,7 +569,7 @@ async function searchArchive() {
       </div>
       <div class="b-info">
         <span>📞 ${b.phone}</span>
-        <span>🗓️ ${birthLabel(b)}</span>
+        <span>🗓️ ${ageLabel(b)}</span>
         <span>🏥 ${b.clinicName}</span>
         <span>📋 ${b.visitType}</span>
       </div>
@@ -597,7 +594,7 @@ async function loadPatients() {
   snap.docs.forEach(d => {
     const b = d.data();
     const key = b.phone || b.patientName;
-    if (!map[key]) map[key] = { name: b.patientName, phone: b.phone, birth: birthLabel(b), visits: [] };
+    if (!map[key]) map[key] = { name: b.patientName, phone: b.phone, birth: ageLabel(b), visits: [] };
     map[key].visits.push(b);
     if (b.diagnosis) { map[key].diagnosis = b.diagnosis; map[key].treatment = b.treatment; }
     map[key].lastDate = (map[key].lastDate || '') > (b.date || '') ? map[key].lastDate : (b.date || '');
