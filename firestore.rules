@@ -32,5 +32,15 @@ service cloud.firestore {
     match /shifts/{id} {
       allow read, write: if true;
     }
+
+    // عدادات أرقام الحجوزات اليومية
+    match /counters/{id} {
+      allow read, write: if true;
+    }
+
+    // إعدادات البرنامج (الاسم والشعار)
+    match /settings/{id} {
+      allow read, write: if true;
+    }
   }
 }

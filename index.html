@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>عيادتي - نظام إدارة العيادات</title>
+<title>عيادات دكتور عبد الرحمن وهبة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1a73e8">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
@@ -11,11 +11,11 @@
 </head>
 <body>
 
-<!-- ====== الصفحة الرئيسية: خياران ====== -->
+<!-- ====== الصفحة الرئيسية ====== -->
 <section id="view-home" class="view active">
   <div class="home-hero">
-    <div class="logo">🏥</div>
-    <h1 id="app-name">عيادتي</h1>
+    <div class="logo" id="app-logo">🏥</div>
+    <h1 id="app-name">عيادات دكتور عبد الرحمن وهبة</h1>
     <p class="subtitle">نظام إدارة وحجز مواعيد العيادات</p>
   </div>
   <div class="home-options">
@@ -23,6 +23,11 @@
       <span class="option-icon">📅</span>
       <span class="option-title">حجز موعد كشف</span>
       <span class="option-desc">احجز موعدك الآن بكل سهولة</span>
+    </button>
+    <button class="option-card" onclick="showView('inquiry')">
+      <span class="option-icon">🔍</span>
+      <span class="option-title">استعلام عن حجز</span>
+      <span class="option-desc">تابع حالة حجزك</span>
     </button>
     <button class="option-card" onclick="showView('login')">
       <span class="option-icon">👨‍⚕️</span>
@@ -51,10 +56,12 @@
       <button type="button" class="mic-btn" onclick="startVoice('b-phone')" title="إدخال صوتي">🎤</button>
     </div>
 
-    <label>عمر المريض *</label>
-    <div class="input-mic">
-      <input type="number" id="b-age" required min="0" max="150" placeholder="مثال: 30">
-      <button type="button" class="mic-btn" onclick="startVoice('b-age')" title="إدخال صوتي">🎤</button>
+    <label>تاريخ ميلاد المريض (شهر / سنة) *</label>
+    <div class="row-btns">
+      <select id="b-month" required>
+        <option value="">الشهر</option>
+      </select>
+      <input type="number" id="b-year" required min="1900" max="2026" placeholder="السنة" style="flex:1">
     </div>
 
     <label>نوع الكشف *</label>
@@ -65,11 +72,12 @@
     </select>
 
     <label>العيادة *</label>
-    <select id="b-clinic" required>
+    <select id="b-clinic" required onchange="checkClinicDay()">
       <option value="">اختر العيادة</option>
     </select>
+    <p id="clinic-day-warn" class="warn-msg hidden"></p>
 
-    <button type="submit" class="btn-primary">تأكيد الحجز</button>
+    <button type="submit" class="btn-primary" id="book-submit">تأكيد الحجز</button>
   </form>
 
   <!-- رسالة نجاح الحجز -->
@@ -93,10 +101,8 @@
     <h2>استعلام عن الحجز</h2>
   </header>
   <form id="inquiry-form" class="form-card">
-    <label>رقم الحجز</label>
-    <input type="text" id="i-number" required placeholder="مثال: BK-20261209-1234">
-    <label>رقم الهاتف</label>
-    <input type="tel" id="i-phone" required placeholder="رقم الهاتف المسجل">
+    <label>اكتب رقم الحجز أو اسم المريض أو رقم الهاتف</label>
+    <input type="text" id="i-query" required placeholder="أي منهم يكفي">
     <button type="submit" class="btn-primary">استعلام</button>
   </form>
   <div id="inquiry-result" class="result-card hidden"></div>
@@ -125,7 +131,10 @@
       <h2 id="dash-greeting">لوحة التحكم</h2>
       <span id="dash-role" class="role-badge"></span>
     </div>
-    <button class="btn-shift" id="shift-btn" onclick="handleShift()">تقفيل الشفت</button>
+    <div class="topbar-actions">
+      <button class="btn-shift" id="shift-btn" onclick="handleShift()">تقفيل الشفت</button>
+      <button class="btn-logout" onclick="logout()">خروج</button>
+    </div>
   </header>
 
   <nav class="dash-tabs">
@@ -172,7 +181,16 @@
       <label>كلمة السر الجديدة</label>
       <input type="password" id="set-pass" placeholder="اتركها فارغة لعدم التغيير">
       <button class="btn-primary" onclick="saveSettings()">حفظ</button>
-      <button class="btn-danger" onclick="logout()">تسجيل خروج</button>
+    </div>
+
+    <div id="doctor-app-settings" class="form-card hidden">
+      <h3>إعدادات البرنامج</h3>
+      <label>اسم البرنامج</label>
+      <input type="text" id="app-name-input">
+      <label>شعار البرنامج (صورة)</label>
+      <input type="file" id="app-logo-input" accept="image/*">
+      <div id="logo-preview" class="logo-preview"></div>
+      <button class="btn-primary" onclick="saveAppSettings()">حفظ إعدادات البرنامج</button>
     </div>
 
     <div id="doctor-settings" class="form-card hidden">
@@ -196,12 +214,14 @@
       <button class="btn-primary" onclick="addStaff()">إضافة الحساب</button>
       <div id="staff-list"></div>
     </div>
+
+    <button class="btn-danger" onclick="logout()">تسجيل خروج</button>
   </div>
 </section>
 
 <!-- ====== فوتر ====== -->
 <footer class="app-footer">
-  <span id="footer-app-name">عيادتي</span> © 2026 — جميع الحقوق محفوظة
+  <span id="footer-app-name">عيادات دكتور عبد الرحمن وهبة</span> © 2026 — جميع الحقوق محفوظة
 </footer>
 
 <div id="toast" class="toast hidden"></div>
