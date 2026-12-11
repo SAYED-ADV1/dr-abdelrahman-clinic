@@ -8,8 +8,9 @@ const { FieldValue } = firebase.firestore;
 
 const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const DEFAULT_APP_NAME = 'عيادات دكتور عبد الرحمن وهبة';
-const DOCTOR_LOGIN = '01148473470';
+const DOCTOR_LOGIN = '01118273316';
 const DOCTOR_PASSWORD = '123456';
+const OLD_DOCTOR_LOGIN = '01148473470';
 
 let currentUser = null;
 let clinics = [];
@@ -162,12 +163,24 @@ async function seedDoctor() {
   const ref = db.collection('accounts').doc(DOCTOR_LOGIN);
   const doc = await ref.get();
   if (!doc.exists) {
-    await ref.set({
-      passHash: await sha256(DOCTOR_PASSWORD),
-      name: 'الدكتور عبد الرحمن وهبة',
-      role: 'doctor',
-      createdAt: FieldValue.serverTimestamp()
-    });
+    // لو حساب الدكتور القديم موجود → انقله للرقم الجديد محتفظين بنفس الباسورد
+    const old = await db.collection('accounts').doc(OLD_DOCTOR_LOGIN).get();
+    if (old.exists) {
+      const data = old.data();
+      if (!data.passHash) data.passHash = await sha256(DOCTOR_PASSWORD);
+      await ref.set(data);
+      await db.collection('accounts').doc(OLD_DOCTOR_LOGIN).delete();
+      if (localStorage.getItem('clinic_session') === OLD_DOCTOR_LOGIN) {
+        localStorage.setItem('clinic_session', DOCTOR_LOGIN);
+      }
+    } else {
+      await ref.set({
+        passHash: await sha256(DOCTOR_PASSWORD),
+        name: 'الدكتور عبد الرحمن وهبة',
+        role: 'doctor',
+        createdAt: FieldValue.serverTimestamp()
+      });
+    }
   }
 }
 
@@ -333,10 +346,22 @@ $('inquiry-form').addEventListener('submit', async e => {
     if (!results.length) {
       result.innerHTML = '<p class="empty-msg">لا توجد نتائج مطابقة</p>';
     } else {
+      // حساب الدور: كام حجز قبله لسه معلّق النهارده
+      const posMap = {};
+      if (results.some(b => b.date === todayStr())) {
+        const snap = await db.collection('bookings').where('date', '==', todayStr()).get();
+        const todays = snap.docs.map(d => d.data());
+        results.forEach(b => {
+          if (b.date !== todayStr()) return;
+          posMap[b.id] = todays.filter(x =>
+            x.seq < b.seq && !['done', 'cancelled'].includes(x.status)).length;
+        });
+      }
       result.innerHTML = results.map(b => `
         <div style="border-top:2px solid var(--border);padding-top:12px;margin-top:12px">
           <h3 style="color:var(--primary);margin-bottom:8px">حجز #${b.seq} — ${b.date}</h3>
           ${bookingCardHTML(b)}
+          ${b.date === todayStr() ? `<div class="info-row"><span class="label">الدور في العيادة</span><span style="color:var(--primary);font-weight:700">${posMap[b.id] === 0 ? '✅ دورك الآن' : `⏳ متبقي أمامك ${posMap[b.id]} حجز`}</span></div>` : ''}
         </div>`).join('');
     }
     result.classList.remove('hidden');
@@ -392,6 +417,8 @@ async function enterDashboard() {
   $('doctor-settings').classList.toggle('hidden', !isDoctor);
   $('doctor-staff').classList.toggle('hidden', !isDoctor);
   $('doctor-app-settings').classList.toggle('hidden', !isDoctor);
+  $('doctor-login-settings').classList.toggle('hidden', !isDoctor);
+  if (isDoctor) $('current-login').textContent = `رقم الدخول الحالي: ${currentUser.id}`;
 
   $('set-name').value = currentUser.name || '';
   $('app-name-input').value = appSettings.appName || DEFAULT_APP_NAME;
@@ -458,10 +485,16 @@ function renderToday() {
         <button class="btn-secondary save-btn" style="margin-top:0;padding:8px" ${locked ? 'disabled' : ''}>حفظ</button>
       </div>
       <details class="diag-box">
-        <summary>التشخيص والعلاج</summary>
+        <summary>التشخيص والعلاج والمرفقات</summary>
         <textarea class="f-diag" placeholder="التشخيص..." ${locked ? 'disabled' : ''}>${b.diagnosis || ''}</textarea>
         <textarea class="f-treatment" placeholder="العلاج..." style="margin-top:8px" ${locked ? 'disabled' : ''}>${b.treatment || ''}</textarea>
-        <button class="btn-primary save-btn" style="margin-top:8px;padding:10px">حفظ التشخيص والعلاج</button>
+        <div class="attach-box">
+          <label>مرفقات (روشتة / تحاليل / أشعة — حتى 3 صور)</label>
+          ${(b.attachments && b.attachments.length) ? `<div class="attach-list">${b.attachments.map(a => `<a href="${a.dataUrl}" target="_blank"><img src="${a.dataUrl}"></a>`).join('')}</div>` : ''}
+          <input type="file" class="f-files" accept="image/*" multiple ${locked ? 'disabled' : ''}>
+          <div class="attach-list preview"></div>
+        </div>
+        <button class="btn-primary save-btn save-diag" style="margin-top:8px;padding:10px" ${locked ? 'disabled' : ''}>حفظ التشخيص والعلاج والمرفقات</button>
       </details>
     </div>`).join('');
 
@@ -477,6 +510,13 @@ function renderToday() {
           diagnosis: card.querySelector('.f-diag').value,
           treatment: card.querySelector('.f-treatment').value
         };
+        if (btn.classList.contains('save-diag')) {
+          const filesInput = card.querySelector('.f-files');
+          const fresh = (filesInput && filesInput._files) || [];
+          const merged = [...(booking.attachments || []), ...fresh].slice(0, 3);
+          data.attachments = merged;
+          if (filesInput) { filesInput.value = ''; filesInput._files = []; }
+        }
         try {
           await db.collection('bookings').doc(id).update(data);
           Object.assign(booking, data);
@@ -484,6 +524,41 @@ function renderToday() {
         } catch (err) { toast('خطأ: ' + err.message); }
       });
     });
+    // معاينة المرفقات قبل الحفظ
+    const filesInput = card.querySelector('.f-files');
+    if (filesInput) {
+      filesInput.addEventListener('change', async () => {
+        const picked = [...filesInput.files].slice(0, 3);
+        filesInput._files = [];
+        const prev = card.querySelector('.preview');
+        prev.innerHTML = '';
+        for (const f of picked) {
+          if (!f.type.startsWith('image/')) { toast('الملف لازم يكون صورة'); continue; }
+          const dataUrl = await compressImage(f);
+          filesInput._files.push({ name: f.name, dataUrl });
+          prev.innerHTML += `<div><a href="${dataUrl}" target="_blank"><img src="${dataUrl}"></a><div class="attach-name">${f.name}</div></div>`;
+        }
+      });
+    }
+  });
+}
+
+// ضغط الصور قبل الرفع (Firestore حد المستند 1MB)
+async function compressImage(file, maxDim = 800, quality = 0.7) {
+  return new Promise(res => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(''); };
+    img.src = url;
   });
 }
 
@@ -579,6 +654,7 @@ async function searchArchive() {
         <span>القيمة: ${b.fee || 0} ج.م</span>
       </div>
       ${b.diagnosis ? `<div class="p-diag"><strong>التشخيص:</strong> ${b.diagnosis}<br><strong>العلاج:</strong> ${b.treatment || '-'}</div>` : ''}
+      ${(b.attachments && b.attachments.length) ? `<div class="attach-list">${b.attachments.map(a => `<a href="${a.dataUrl}" target="_blank"><img src="${a.dataUrl}"></a>`).join('')}</div>` : ''}
     </div>`).join('');
 }
 function clearArchive() {
@@ -645,8 +721,29 @@ async function saveSettings() {
   if (!pass) toast('تم الحفظ');
 }
 
+// ---------- تغيير رقم دخول الدكتور ----------
+async function changeDoctorLogin() {
+  const id = normalizeLogin($('new-login-phone').value);
+  if (!id) { toast('اكتب الرقم الجديد'); return; }
+  if (id === currentUser.id) { toast('ده نفس الرقم الحالي'); return; }
+  if (id === DOCTOR_LOGIN && currentUser.role !== 'doctor') { toast('الرقم ده محجوز'); return; }
+
+  const exists = await db.collection('accounts').doc(id).get();
+  if (exists.exists) { toast('الرقم ده مستخدم بالفعل'); return; }
+
+  const acc = await db.collection('accounts').doc(currentUser.id).get();
+  await db.collection('accounts').doc(id).set(acc.data());
+  await db.collection('accounts').doc(currentUser.id).delete();
+  localStorage.setItem('clinic_session', id);
+  currentUser.id = id;
+  $('new-login-phone').value = '';
+  $('current-login').textContent = `رقم الدخول الحالي: ${id}`;
+  toast('تم تغيير رقم الدخول — سجل خروج وادخل بالرقم الجديد');
+}
+
 // ---------- إدارة العيادات (دكتور فقط) ----------
 let selectedDays = new Set();
+let editingClinicId = null;
 
 function renderDaysPicker() {
   const box = $('clinic-days');
@@ -669,12 +766,34 @@ async function addClinic() {
   const name = $('new-clinic-name').value.trim();
   if (!name) { toast('اكتب اسم العيادة'); return; }
   if (!selectedDays.size) { toast('حدد أيام العمل'); return; }
-  await db.collection('clinics').add({ name, days: [...selectedDays].sort() });
+  const days = [...selectedDays].sort();
+
+  if (editingClinicId) {
+    await db.collection('clinics').doc(editingClinicId).update({ name, days });
+    editingClinicId = null;
+    toast('تم تعديل العيادة');
+  } else {
+    await db.collection('clinics').add({ name, days });
+    toast('تمت إضافة العيادة');
+  }
   $('new-clinic-name').value = '';
   renderDaysPicker();
   await loadClinics();
   renderClinicsManager();
-  toast('تمت إضافة العيادة');
+}
+
+function editClinic(id) {
+  const c = clinics.find(x => x.id === id);
+  if (!c) return;
+  editingClinicId = id;
+  $('new-clinic-name').value = c.name;
+  renderDaysPicker();
+  (c.days || []).forEach(d => {
+    const chip = $('clinic-days').children[d];
+    if (chip) { chip.classList.add('selected'); selectedDays.add(d); }
+  });
+  $('new-clinic-name').scrollIntoView({ behavior: 'smooth' });
+  toast('عدّل البيانات واضغط "إضافة العيادة" للحفظ');
 }
 
 function renderClinicsManager() {
@@ -686,7 +805,10 @@ function renderClinicsManager() {
         <div>${c.name}</div>
         <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}</div>
       </div>
-      <button class="btn-danger" style="width:auto;padding:6px 14px;margin:0;font-size:13px" onclick="deleteClinic('${c.id}')">حذف</button>
+      <div class="clinic-actions">
+        <button class="btn-edit" onclick="editClinic('${c.id}')">تعديل</button>
+        <button class="btn-danger" onclick="deleteClinic('${c.id}')">حذف</button>
+      </div>
     </div>`).join('');
 }
 
