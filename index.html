@@ -181,6 +181,14 @@
       <button class="btn-primary" onclick="saveSettings()">حفظ</button>
     </div>
 
+    <div id="doctor-login-settings" class="form-card hidden">
+      <h3>تغيير رقم الدخول</h3>
+      <p class="warn-msg" id="current-login"></p>
+      <label>رقم الموبايل الجديد</label>
+      <input type="tel" id="new-login-phone" placeholder="01xxxxxxxxx">
+      <button class="btn-primary" onclick="changeDoctorLogin()">تغيير الرقم</button>
+    </div>
+
     <div id="doctor-app-settings" class="form-card hidden">
       <h3>إعدادات البرنامج</h3>
       <label>اسم البرنامج</label>
