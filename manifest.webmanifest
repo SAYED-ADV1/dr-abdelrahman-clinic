@@ -1,12 +1,12 @@
 {
-  "name": "عيادتي - نظام إدارة العيادات",
-  "short_name": "عيادتي",
+  "name": "عيادات دكتور عبد الرحمن وهبة",
+  "short_name": "عيادات د. وهبة",
   "start_url": "./index.html",
   "display": "standalone",
   "dir": "rtl",
   "lang": "ar",
-  "background_color": "#f0f4f9",
-  "theme_color": "#1a73e8",
+  "background_color": "#f2f6fa",
+  "theme_color": "#0f2a43",
   "icons": [
     {
       "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>",
