@@ -5,236 +5,334 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>عيادات دكتور عبد الرحمن وهبة</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1a73e8">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<meta name="theme-color" content="#0f2a43">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2a43'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white'>✚</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<!-- ====== الصفحة الرئيسية ====== -->
-<section id="view-home" class="view active">
-  <div class="home-hero">
-    <div class="logo" id="app-logo">🏥</div>
-    <h1 id="app-name">عيادات دكتور عبد الرحمن وهبة</h1>
-    <p class="subtitle">نظام إدارة وحجز مواعيد العيادات</p>
+<!-- ==================== واجهة المريض ==================== -->
+
+<!-- الصفحة الرئيسية -->
+<section id="view-home" class="view active patient-view">
+  <div class="patient-hero">
+    <div class="hero-bg"></div>
+    <div class="hero-content">
+      <div class="logo-badge" id="app-logo">🏥</div>
+      <h1 id="app-name">عيادات دكتور عبد الرحمن وهبة</h1>
+      <p class="hero-sub">رعاية صحية بأعلى معايير الجودة — احجز موعدك الآن</p>
+    </div>
   </div>
-  <div class="home-options">
-    <button class="option-card" onclick="showView('book')">
-      <span class="option-icon">📅</span>
-      <span class="option-title">حجز موعد كشف</span>
-      <span class="option-desc">احجز موعدك الآن بكل سهولة</span>
+  <div class="patient-options">
+    <button class="opt-card primary" onclick="showView('book')">
+      <span class="opt-icon"><i data-lucide="calendar-plus"></i></span>
+      <span class="opt-title">حجز موعد كشف</span>
+      <span class="opt-desc">كشف أو استشارة — بحد أقصى دقيقتين</span>
     </button>
-    <button class="option-card" onclick="showView('inquiry')">
-      <span class="option-icon">🔍</span>
-      <span class="option-title">استعلام عن حجز</span>
-      <span class="option-desc">تابع حالة حجزك</span>
-    </button>
-    <button class="option-card" onclick="showView('login')">
-      <span class="option-icon">👨‍⚕️</span>
-      <span class="option-title">تسجيل دخول</span>
-      <span class="option-desc">للطبيب والممرضين</span>
-    </button>
+    <div class="opt-row">
+      <button class="opt-card small" onclick="showView('inquiry')">
+        <span class="opt-icon teal"><i data-lucide="search"></i></span>
+        <span class="opt-title">استعلام عن حجز</span>
+      </button>
+      <button class="opt-card small" onclick="showView('login')">
+        <span class="opt-icon navy"><i data-lucide="stethoscope"></i></span>
+        <span class="opt-title">دخول الطاقم الطبي</span>
+      </button>
+    </div>
+  </div>
+  <div class="patient-footer-note">
+    <i data-lucide="shield-check"></i> بياناتك محفوظة وآمنة — جميع الحقوق محفوظة © 2026
   </div>
 </section>
 
-<!-- ====== حجز موعد ====== -->
-<section id="view-book" class="view">
-  <header class="topbar">
-    <button class="back-btn" onclick="goHome()">→ رجوع</button>
+<!-- حجز موعد -->
+<section id="view-book" class="view patient-view">
+  <header class="patient-topbar">
+    <button class="back-btn" onclick="goHome()"><i data-lucide="arrow-right"></i> رجوع</button>
     <h2>حجز موعد كشف</h2>
+    <span></span>
   </header>
-  <form id="booking-form" class="form-card">
-    <label>اسم المريض *</label>
-    <div class="input-mic">
-      <input type="text" id="b-name" required placeholder="الاسم بالكامل">
-      <button type="button" class="mic-btn" onclick="startVoice('b-name')" title="إدخال صوتي">🎤</button>
+  <form id="booking-form" class="form-card premium">
+    <div class="form-section">
+      <h3><i data-lucide="user"></i> بيانات المريض</h3>
+      <label>اسم المريض *</label>
+      <div class="input-mic">
+        <input type="text" id="b-name" required placeholder="الاسم بالكامل">
+        <button type="button" class="mic-btn" onclick="startVoice('b-name')" title="إدخال صوتي"><i data-lucide="mic"></i></button>
+      </div>
+      <label>رقم الهاتف *</label>
+      <div class="input-mic">
+        <input type="tel" id="b-phone" required placeholder="01xxxxxxxxx">
+        <button type="button" class="mic-btn" onclick="startVoice('b-phone')" title="إدخال صوتي"><i data-lucide="mic"></i></button>
+      </div>
+      <label>عمر المريض (سنوات / شهور) *</label>
+      <div class="row-btns">
+        <input type="number" id="b-years" required min="0" max="120" placeholder="السنوات">
+        <input type="number" id="b-months" required min="0" max="11" placeholder="الشهور">
+      </div>
     </div>
-
-    <label>رقم الهاتف *</label>
-    <div class="input-mic">
-      <input type="tel" id="b-phone" required placeholder="01xxxxxxxxx">
-      <button type="button" class="mic-btn" onclick="startVoice('b-phone')" title="إدخال صوتي">🎤</button>
+    <div class="form-section">
+      <h3><i data-lucide="calendar-days"></i> تفاصيل الموعد</h3>
+      <label>نوع الكشف *</label>
+      <div class="type-cards" id="type-cards">
+        <button type="button" class="type-card selected" data-type="كشف" onclick="pickType(this)">
+          <i data-lucide="stethoscope"></i><span>كشف</span>
+        </button>
+        <button type="button" class="type-card" data-type="استشارة" onclick="pickType(this)">
+          <i data-lucide="messages-square"></i><span>استشارة</span>
+        </button>
+      </div>
+      <input type="hidden" id="b-type" value="كشف">
+      <label>العيادة *</label>
+      <select id="b-clinic" required onchange="checkClinicDay()">
+        <option value="">اختر العيادة</option>
+      </select>
+      <p id="clinic-day-warn" class="warn-msg hidden"></p>
     </div>
-
-    <label>عمر المريض (سنوات / شهور) *</label>
-    <div class="row-btns">
-      <input type="number" id="b-years" required min="0" max="120" placeholder="السنوات">
-      <input type="number" id="b-months" required min="0" max="11" placeholder="الشهور">
-    </div>
-
-    <label>نوع الكشف *</label>
-    <select id="b-type" required>
-      <option value="">اختر نوع الكشف</option>
-      <option value="كشف">كشف</option>
-      <option value="استشارة">استشارة</option>
-    </select>
-
-    <label>العيادة *</label>
-    <select id="b-clinic" required onchange="checkClinicDay()">
-      <option value="">اختر العيادة</option>
-    </select>
-    <p id="clinic-day-warn" class="warn-msg hidden"></p>
-
-    <button type="submit" class="btn-primary" id="book-submit">تأكيد الحجز</button>
+    <button type="submit" class="btn-primary lg" id="book-submit"><i data-lucide="check-circle-2"></i> تأكيد الحجز</button>
   </form>
 
-  <!-- رسالة نجاح الحجز -->
   <div id="booking-success" class="success-card hidden">
-    <div class="success-icon">✅</div>
-    <h3>تم الحجز</h3>
-    <p>نشكركم لثقتكم</p>
+    <div class="success-ring"><i data-lucide="check"></i></div>
+    <h3>تم الحجز بنجاح</h3>
+    <p class="success-thanks">نشكركم لثقتكم — نراك قريباً</p>
     <div class="booking-number-box">
-      <span>رقم الحجز:</span>
+      <span>رقم الحجز الخاص بك</span>
       <strong id="booking-number"></strong>
     </div>
-    <button class="btn-primary" onclick="showView('inquiry')">استعلام عن الحجز</button>
-    <button class="btn-secondary" onclick="resetBooking()">حجز موعد آخر</button>
+    <div class="row-btns">
+      <button class="btn-primary" onclick="showView('inquiry')"><i data-lucide="search"></i> استعلام عن الحجز</button>
+      <button class="btn-secondary" onclick="resetBooking()"><i data-lucide="plus"></i> حجز آخر</button>
+    </div>
   </div>
 </section>
 
-<!-- ====== استعلام عن الحجز ====== -->
-<section id="view-inquiry" class="view">
-  <header class="topbar">
-    <button class="back-btn" onclick="goHome()">→ رجوع</button>
+<!-- استعلام عن الحجز -->
+<section id="view-inquiry" class="view patient-view">
+  <header class="patient-topbar">
+    <button class="back-btn" onclick="goHome()"><i data-lucide="arrow-right"></i> رجوع</button>
     <h2>استعلام عن الحجز</h2>
+    <span></span>
   </header>
-  <form id="inquiry-form" class="form-card">
-    <label>اكتب رقم الحجز أو اسم المريض أو رقم الهاتف</label>
-    <input type="text" id="i-query" required placeholder="أي منهم يكفي">
-    <button type="submit" class="btn-primary">استعلام</button>
+  <form id="inquiry-form" class="form-card premium">
+    <label>رقم الحجز أو اسم المريض أو رقم الهاتف</label>
+    <input type="text" id="i-query" required placeholder="اكتب أي بيانات الحجز">
+    <button type="submit" class="btn-primary lg"><i data-lucide="search"></i> استعلام</button>
   </form>
   <div id="inquiry-result" class="result-card hidden"></div>
 </section>
 
-<!-- ====== تسجيل دخول ====== -->
-<section id="view-login" class="view">
-  <header class="topbar">
-    <button class="back-btn" onclick="goHome()">→ رجوع</button>
-    <h2>تسجيل دخول</h2>
-  </header>
-  <form id="login-form" class="form-card">
-    <label>اسم المستخدم / رقم الهاتف / البريد الإلكتروني</label>
-    <input type="text" id="l-user" required placeholder="أدخل اسم المستخدم">
-    <label>كلمة السر</label>
-    <input type="password" id="l-pass" required placeholder="••••••">
-    <button type="submit" class="btn-primary">دخول</button>
-  </form>
-  <p id="login-error" class="error-msg hidden"></p>
+<!-- تسجيل دخول -->
+<section id="view-login" class="view patient-view">
+  <div class="login-wrap">
+    <div class="login-card">
+      <div class="logo-badge small" id="login-logo">🏥</div>
+      <h2>دخول الطاقم الطبي</h2>
+      <p class="login-sub">عيادات دكتور عبد الرحمن وهبة</p>
+      <form id="login-form">
+        <label>اسم المستخدم / رقم الهاتف / البريد</label>
+        <input type="text" id="l-user" required placeholder="أدخل بيانات الدخول">
+        <label>كلمة السر</label>
+        <input type="password" id="l-pass" required placeholder="••••••••">
+        <button type="submit" class="btn-primary lg"><i data-lucide="log-in"></i> دخول</button>
+      </form>
+      <p id="login-error" class="error-msg hidden"></p>
+    </div>
+  </div>
 </section>
 
-<!-- ====== لوحة تحكم الموظفين ====== -->
-<section id="view-dashboard" class="view">
-  <header class="topbar dash-topbar">
-    <div>
-      <h2 id="dash-greeting">لوحة التحكم</h2>
-      <span id="dash-role" class="role-badge"></span>
-    </div>
-    <div class="topbar-actions">
-      <button class="btn-shift" id="shift-btn" onclick="handleShift()">تقفيل الشفت</button>
-      <button class="btn-logout" onclick="logout()">خروج</button>
-    </div>
-  </header>
+<!-- ==================== لوحة تحكم الطاقم الطبي ==================== -->
+<section id="view-dashboard" class="view dash-view">
+  <div class="dash-layout">
 
-  <nav class="dash-tabs">
-    <button class="tab active" data-tab="today" onclick="switchTab('today')">حجوزات اليوم</button>
-    <button class="tab" data-tab="archive" onclick="switchTab('archive')">الأرشيف</button>
-    <button class="tab" data-tab="patients" onclick="switchTab('patients')">المرضى</button>
-    <button class="tab" data-tab="settings" onclick="switchTab('settings')">الإعدادات</button>
-  </nav>
-
-  <!-- تبويب حجوزات اليوم -->
-  <div id="tab-today" class="tab-content">
-    <div id="today-list" class="booking-list"></div>
-  </div>
-
-  <!-- تبويب الأرشيف -->
-  <div id="tab-archive" class="tab-content hidden">
-    <div class="form-card">
-      <label>الاستعلام بتاريخ</label>
-      <input type="date" id="arch-date">
-      <label>أو الاستعلام عن مريض</label>
-      <input type="text" id="arch-patient" placeholder="اسم المريض أو رقم الهاتف">
-      <div class="row-btns">
-        <button class="btn-primary" onclick="searchArchive()">بحث</button>
-        <button class="btn-secondary" onclick="clearArchive()">مسح</button>
+    <!-- السايدبار -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo" id="dash-logo">🏥</div>
+        <div>
+          <strong id="dash-app-name">عيادات د. وهبة</strong>
+          <span>إدارة العيادات</span>
+        </div>
       </div>
-    </div>
-    <div id="archive-list" class="booking-list"></div>
-  </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="overview" onclick="switchTab('overview')">
+          <i data-lucide="layout-dashboard"></i><span>نظرة عامة</span>
+        </button>
+        <button class="nav-item" data-tab="today" onclick="switchTab('today')">
+          <i data-lucide="calendar-check"></i><span>حجوزات اليوم</span>
+          <b class="nav-badge" id="today-count">0</b>
+        </button>
+        <button class="nav-item" data-tab="archive" onclick="switchTab('archive')">
+          <i data-lucide="archive"></i><span>الأرشيف</span>
+        </button>
+        <button class="nav-item" data-tab="patients" onclick="switchTab('patients')">
+          <i data-lucide="users"></i><span>المرضى</span>
+        </button>
+        <button class="nav-item" data-tab="settings" onclick="switchTab('settings')">
+          <i data-lucide="settings"></i><span>الإعدادات</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div class="user-avatar" id="user-avatar">د</div>
+          <div class="user-meta">
+            <strong id="dash-greeting">—</strong>
+            <span id="dash-role" class="role-badge"></span>
+          </div>
+        </div>
+        <button class="nav-item logout" onclick="logout()">
+          <i data-lucide="log-out"></i><span>تسجيل خروج</span>
+        </button>
+      </div>
+    </aside>
+    <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar(false)"></div>
 
-  <!-- تبويب المرضى -->
-  <div id="tab-patients" class="tab-content hidden">
-    <div class="form-card">
-      <input type="text" id="pat-search" placeholder="ابحث باسم المريض أو رقم الهاتف" oninput="renderPatients()">
-    </div>
-    <div id="patients-list" class="patient-list"></div>
-  </div>
+    <!-- المحتوى -->
+    <div class="dash-main">
+      <header class="dash-header">
+        <button class="icon-btn menu-btn" onclick="toggleSidebar()"><i data-lucide="menu"></i></button>
+        <h1 id="page-title">نظرة عامة</h1>
+        <div class="header-actions">
+          <button class="btn-shift" id="shift-btn" onclick="handleShift()">تقفيل الشفت</button>
+          <button class="icon-btn" title="الإشعارات"><i data-lucide="bell"></i></button>
+          <button class="icon-btn logout-btn" title="تسجيل خروج" onclick="logout()"><i data-lucide="log-out"></i></button>
+        </div>
+      </header>
 
-  <!-- تبويب الإعدادات -->
-  <div id="tab-settings" class="tab-content hidden">
-    <div class="form-card">
-      <h3>تغيير بيانات الحساب</h3>
-      <label>الاسم الظاهر</label>
-      <input type="text" id="set-name">
-      <label>كلمة السر الجديدة</label>
-      <input type="password" id="set-pass" placeholder="اتركها فارغة لعدم التغيير">
-      <button class="btn-primary" onclick="saveSettings()">حفظ</button>
-    </div>
+      <main class="dash-content">
 
-    <div id="doctor-login-settings" class="form-card hidden">
-      <h3>تغيير رقم الدخول</h3>
-      <p class="warn-msg" id="current-login"></p>
-      <label>رقم الموبايل الجديد</label>
-      <input type="tel" id="new-login-phone" placeholder="01xxxxxxxxx">
-      <button class="btn-primary" onclick="changeDoctorLogin()">تغيير الرقم</button>
-    </div>
+        <!-- نظرة عامة -->
+        <div id="tab-overview" class="tab-content">
+          <div class="stats-grid" id="stats-grid"></div>
+          <div class="charts-grid">
+            <div class="chart-card">
+              <h3><i data-lucide="bar-chart-3"></i> الحجوزات — آخر 7 أيام</h3>
+              <canvas id="chart-week"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3><i data-lucide="pie-chart"></i> أنواع الكشف اليوم</h3>
+              <canvas id="chart-types"></canvas>
+            </div>
+          </div>
+          <div class="shortcuts">
+            <button class="shortcut" onclick="switchTab('today')"><i data-lucide="calendar-check"></i> حجوزات اليوم</button>
+            <button class="shortcut" onclick="switchTab('archive')"><i data-lucide="search"></i> بحث في الأرشيف</button>
+            <button class="shortcut" onclick="switchTab('patients')"><i data-lucide="users"></i> قاعدة المرضى</button>
+            <button class="shortcut" onclick="handleShift()"><i data-lucide="lock"></i> تقفيل الشفت</button>
+          </div>
+        </div>
 
-    <div id="doctor-app-settings" class="form-card hidden">
-      <h3>إعدادات البرنامج</h3>
-      <label>اسم البرنامج</label>
-      <input type="text" id="app-name-input">
-      <label>شعار البرنامج (صورة)</label>
-      <input type="file" id="app-logo-input" accept="image/*">
-      <div id="logo-preview" class="logo-preview"></div>
-      <button class="btn-primary" onclick="saveAppSettings()">حفظ إعدادات البرنامج</button>
-    </div>
+        <!-- حجوزات اليوم -->
+        <div id="tab-today" class="tab-content hidden">
+          <div id="today-list" class="booking-list"></div>
+        </div>
 
-    <div id="doctor-settings" class="form-card hidden">
-      <h3>إدارة العيادات</h3>
-      <div id="clinics-list"></div>
-      <label>اسم العيادة الجديد</label>
-      <input type="text" id="new-clinic-name" placeholder="مثال: عيادة الباطنة">
-      <label>أيام العمل (حدد الأيام)</label>
-      <div id="clinic-days" class="days-picker"></div>
-      <button class="btn-primary" onclick="addClinic()">إضافة العيادة</button>
-    </div>
+        <!-- الأرشيف -->
+        <div id="tab-archive" class="tab-content hidden">
+          <div class="form-card premium">
+            <div class="form-row">
+              <div>
+                <label>الاستعلام بتاريخ</label>
+                <input type="date" id="arch-date">
+              </div>
+              <div>
+                <label>أو الاستعلام عن مريض</label>
+                <input type="text" id="arch-patient" placeholder="اسم المريض أو رقم الهاتف">
+              </div>
+            </div>
+            <div class="row-btns">
+              <button class="btn-primary" onclick="searchArchive()"><i data-lucide="search"></i> بحث</button>
+              <button class="btn-secondary" onclick="clearArchive()"><i data-lucide="x"></i> مسح</button>
+            </div>
+          </div>
+          <div id="archive-list" class="booking-list"></div>
+        </div>
 
-    <div id="doctor-staff" class="form-card hidden">
-      <h3>إضافة حساب ممرض/موظف</h3>
-      <label>الاسم</label>
-      <input type="text" id="st-name" placeholder="اسم الموظف">
-      <label>اسم المستخدم (هاتف أو إيميل)</label>
-      <input type="text" id="st-user" placeholder="مثال: 01001234567">
-      <label>كلمة السر</label>
-      <input type="password" id="st-pass">
-      <button class="btn-primary" onclick="addStaff()">إضافة الحساب</button>
-      <div id="staff-list"></div>
-    </div>
+        <!-- المرضى -->
+        <div id="tab-patients" class="tab-content hidden">
+          <div class="form-card premium">
+            <div class="search-box">
+              <i data-lucide="search"></i>
+              <input type="text" id="pat-search" placeholder="ابحث باسم المريض أو رقم الهاتف" oninput="renderPatients()">
+            </div>
+          </div>
+          <div id="patients-list" class="patient-list"></div>
+        </div>
 
-    <button class="btn-danger" onclick="logout()">تسجيل خروج</button>
+        <!-- الإعدادات -->
+        <div id="tab-settings" class="tab-content hidden">
+          <div class="form-card premium">
+            <h3><i data-lucide="user-cog"></i> بيانات الحساب</h3>
+            <label>الاسم الظاهر</label>
+            <input type="text" id="set-name">
+            <label>كلمة السر الجديدة</label>
+            <input type="password" id="set-pass" placeholder="اتركها فارغة لعدم التغيير">
+            <button class="btn-primary" onclick="saveSettings()"><i data-lucide="save"></i> حفظ</button>
+          </div>
+
+          <div id="doctor-login-settings" class="form-card premium hidden">
+            <h3><i data-lucide="phone"></i> تغيير رقم الدخول</h3>
+            <p class="warn-msg" id="current-login"></p>
+            <label>رقم الموبايل الجديد</label>
+            <input type="tel" id="new-login-phone" placeholder="01xxxxxxxxx">
+            <button class="btn-primary" onclick="changeDoctorLogin()"><i data-lucide="refresh-cw"></i> تغيير الرقم</button>
+          </div>
+
+          <div id="doctor-app-settings" class="form-card premium hidden">
+            <h3><i data-lucide="palette"></i> إعدادات البرنامج</h3>
+            <label>اسم البرنامج</label>
+            <input type="text" id="app-name-input">
+            <label>شعار البرنامج (صورة)</label>
+            <input type="file" id="app-logo-input" accept="image/*" class="file-input">
+            <div id="logo-preview" class="logo-preview"></div>
+            <button class="btn-primary" onclick="saveAppSettings()"><i data-lucide="save"></i> حفظ إعدادات البرنامج</button>
+          </div>
+
+          <div id="doctor-settings" class="form-card premium hidden">
+            <h3><i data-lucide="building-2"></i> إدارة العيادات</h3>
+            <div id="clinics-list"></div>
+            <label>اسم العيادة</label>
+            <input type="text" id="new-clinic-name" placeholder="مثال: عيادة الباطنة">
+            <label>أيام العمل (حدد الأيام)</label>
+            <div id="clinic-days" class="days-picker"></div>
+            <button class="btn-primary" onclick="addClinic()"><i data-lucide="plus"></i> حفظ العيادة</button>
+          </div>
+
+          <div id="doctor-staff" class="form-card premium hidden">
+            <h3><i data-lucide="user-plus"></i> إضافة حساب ممرض/موظف</h3>
+            <div class="form-row">
+              <div><label>الاسم</label><input type="text" id="st-name" placeholder="اسم الموظف"></div>
+              <div><label>اسم المستخدم</label><input type="text" id="st-user" placeholder="هاتف أو إيميل"></div>
+            </div>
+            <label>كلمة السر</label>
+            <input type="password" id="st-pass">
+            <button class="btn-primary" onclick="addStaff()"><i data-lucide="user-plus"></i> إضافة الحساب</button>
+            <div id="staff-list"></div>
+          </div>
+        </div>
+
+      </main>
+    </div>
   </div>
 </section>
 
-<!-- ====== فوتر ====== -->
+<!-- الفوتر -->
 <footer class="app-footer">
   <span id="footer-app-name">عيادات دكتور عبد الرحمن وهبة</span> © 2026 — جميع الحقوق محفوظة
 </footer>
 
+<!-- عناصر عامة -->
 <div id="toast" class="toast hidden"></div>
-<div id="voice-indicator" class="voice-indicator hidden">🎤 جاري الاستماع...</div>
+<div id="voice-indicator" class="voice-indicator hidden"><i data-lucide="mic"></i> جاري الاستماع...</div>
+<div id="loading-overlay" class="loading-overlay hidden"><div class="spinner"></div></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/app.js"></script>
 </body>
