@@ -44,13 +44,34 @@ function toast(msg, ms = 3000) {
   t._timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+function icons() { if (window.lucide) lucide.createIcons(); }
+
+const TAB_TITLES = {
+  overview: 'نظرة عامة', today: 'حجوزات اليوم',
+  archive: 'الأرشيف', patients: 'المرضى', settings: 'الإعدادات'
+};
+
 function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $('view-' + name).classList.add('active');
   window.scrollTo(0, 0);
   if (name === 'book') { loadClinicsForBooking(); checkClinicDay(); }
+  icons();
 }
 function goHome() { showView('home'); }
+
+function toggleSidebar(open) {
+  const sb = $('sidebar'), ov = $('sidebar-overlay');
+  const shouldOpen = open !== undefined ? open : !sb.classList.contains('open');
+  sb.classList.toggle('open', shouldOpen);
+  ov.classList.toggle('show', shouldOpen);
+}
+
+function pickType(el) {
+  document.querySelectorAll('.type-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  $('b-type').value = el.dataset.type;
+}
 
 function ageLabel(b) {
   if (b.ageYears != null || b.ageMonths != null) {
@@ -96,12 +117,19 @@ async function loadAppSettings() {
 
 function applyAppSettings() {
   const name = appSettings.appName || DEFAULT_APP_NAME;
-  $('app-name').textContent = name;
-  $('footer-app-name').textContent = name;
+  const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  set('app-name', name);
+  set('footer-app-name', name);
+  set('dash-app-name', name.length > 22 ? name.slice(0, 22) + '…' : name);
   document.title = name;
-  $('app-logo').innerHTML = appSettings.logo
+  const logoHtml = appSettings.logo
     ? `<img src="${appSettings.logo}" alt="شعار">`
     : '🏥';
+  ['app-logo', 'dash-logo', 'login-logo'].forEach(id => {
+    const el = $(id); if (el) el.innerHTML = logoHtml;
+  });
+  const av = $('user-avatar');
+  if (av && currentUser) av.textContent = (currentUser.name || '؟').trim().charAt(0);
 }
 
 async function saveAppSettings() {
@@ -292,6 +320,7 @@ $('booking-form').addEventListener('submit', async e => {
     $('booking-success').classList.remove('hidden');
     $('booking-number').textContent = seq;
     window.scrollTo(0, 0);
+    icons();
   } catch (err) {
     toast('حدث خطأ أثناء الحجز: ' + err.message);
   }
@@ -344,7 +373,7 @@ $('inquiry-form').addEventListener('submit', async e => {
   try {
     const results = await searchBookings(q);
     if (!results.length) {
-      result.innerHTML = '<p class="empty-msg">لا توجد نتائج مطابقة</p>';
+      result.innerHTML = '<p class="empty-msg"><i data-lucide="search-x"></i>لا توجد نتائج مطابقة</p>';
     } else {
       // حساب الدور: كام حجز قبله لسه معلّق النهارده
       const posMap = {};
@@ -359,12 +388,13 @@ $('inquiry-form').addEventListener('submit', async e => {
       }
       result.innerHTML = results.map(b => `
         <div style="border-top:2px solid var(--border);padding-top:12px;margin-top:12px">
-          <h3 style="color:var(--primary);margin-bottom:8px">حجز #${b.seq} — ${b.date}</h3>
+          <h3 style="color:var(--navy);margin-bottom:8px">حجز #${b.seq} — ${b.date}</h3>
           ${bookingCardHTML(b)}
-          ${b.date === todayStr() ? `<div class="info-row"><span class="label">الدور في العيادة</span><span style="color:var(--primary);font-weight:700">${posMap[b.id] === 0 ? '✅ دورك الآن' : `⏳ متبقي أمامك ${posMap[b.id]} حجز`}</span></div>` : ''}
+          ${b.date === todayStr() ? `<div class="info-row"><span class="label">الدور في العيادة</span><span style="color:var(--teal);font-weight:800">${posMap[b.id] === 0 ? 'دورك الآن' : `متبقي أمامك ${posMap[b.id]} حجز`}</span></div>` : ''}
         </div>`).join('');
     }
     result.classList.remove('hidden');
+    icons();
   } catch (err) {
     toast('حدث خطأ: ' + err.message);
   }
@@ -433,7 +463,8 @@ async function enterDashboard() {
   await loadTodayData();
   loadPatients();
   showView('dashboard');
-  switchTab('today');
+  switchTab('overview');
+  loadStats();
 }
 
 // ---------- بيانات اليوم ----------
@@ -446,6 +477,7 @@ async function loadTodayData() {
   todayBookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
   todayBookings.sort((a, b) => (a.seq || 0) - (b.seq || 0));
   currentShift = sSnap.exists ? { id: sSnap.id, ...sSnap.data() } : null;
+  const tc = $('today-count'); if (tc) tc.textContent = todayBookings.length;
   renderToday();
   renderShiftButton();
 }
@@ -453,7 +485,8 @@ async function loadTodayData() {
 function renderToday() {
   const list = $('today-list');
   if (!todayBookings.length) {
-    list.innerHTML = '<p class="empty-msg">لا توجد حجوزات اليوم</p>';
+    list.innerHTML = '<p class="empty-msg"><i data-lucide="calendar-x"></i>لا توجد حجوزات اليوم</p>';
+    icons();
     return;
   }
   const locked = currentShift && currentShift.status === 'finalized';
@@ -464,10 +497,10 @@ function renderToday() {
         <span class="b-num">${b.date}</span>
       </div>
       <div class="b-info">
-        <span>📞 ${b.phone}</span>
-        <span>🗓️ ${ageLabel(b)}</span>
-        <span>🏥 ${b.clinicName}</span>
-        <span>📋 ${b.visitType}</span>
+        <span><i data-lucide="phone"></i> ${b.phone}</span>
+        <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
+        <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
+        <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
       </div>
       <div class="card-controls">
         <select class="f-status" ${locked ? 'disabled' : ''}>
@@ -541,6 +574,7 @@ function renderToday() {
       });
     }
   });
+  icons();
 }
 
 // ضغط الصور قبل الرفع (Firestore حد المستند 1MB)
@@ -633,7 +667,8 @@ async function searchArchive() {
   results.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.seq || 0) - (a.seq || 0));
 
   if (!results.length) {
-    list.innerHTML = '<p class="empty-msg">لا توجد نتائج</p>';
+    list.innerHTML = '<p class="empty-msg"><i data-lucide="search-x"></i>لا توجد نتائج</p>';
+    icons();
     return;
   }
   list.innerHTML = results.map(b => `
@@ -643,10 +678,10 @@ async function searchArchive() {
         <span class="b-num">${b.date}</span>
       </div>
       <div class="b-info">
-        <span>📞 ${b.phone}</span>
-        <span>🗓️ ${ageLabel(b)}</span>
-        <span>🏥 ${b.clinicName}</span>
-        <span>📋 ${b.visitType}</span>
+        <span><i data-lucide="phone"></i> ${b.phone}</span>
+        <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
+        <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
+        <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
       </div>
       <div class="b-info">
         <span>الحالة: <span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></span>
@@ -656,6 +691,7 @@ async function searchArchive() {
       ${b.diagnosis ? `<div class="p-diag"><strong>التشخيص:</strong> ${b.diagnosis}<br><strong>العلاج:</strong> ${b.treatment || '-'}</div>` : ''}
       ${(b.attachments && b.attachments.length) ? `<div class="attach-list">${b.attachments.map(a => `<a href="${a.dataUrl}" target="_blank"><img src="${a.dataUrl}"></a>`).join('')}</div>` : ''}
     </div>`).join('');
+  icons();
 }
 function clearArchive() {
   $('arch-date').value = '';
@@ -686,7 +722,8 @@ function renderPatients() {
     !q || p.name.toLowerCase().includes(q) || (p.phone || '').includes(q));
 
   if (!filtered.length) {
-    list.innerHTML = '<p class="empty-msg">لا يوجد مرضى</p>';
+    list.innerHTML = '<p class="empty-msg"><i data-lucide="users"></i>لا يوجد مرضى</p>';
+    icons();
     return;
   }
   list.innerHTML = filtered.map(p => `
@@ -695,9 +732,10 @@ function renderPatients() {
         <span class="p-name">${p.name}</span>
         <span class="status-badge status-confirmed">${p.visits.length} زيارة</span>
       </div>
-      <div class="p-meta">📞 ${p.phone || '-'} — 🗓️ ${p.birth} — آخر زيارة: ${p.lastDate || '-'}</div>
+      <div class="p-meta"><i data-lucide="phone"></i> ${p.phone || '-'} — <i data-lucide="cake"></i> ${p.birth} — آخر زيارة: ${p.lastDate || '-'}</div>
       ${p.diagnosis ? `<div class="p-diag"><strong>آخر تشخيص:</strong> ${p.diagnosis}<br><strong>العلاج:</strong> ${p.treatment || '-'}</div>` : '<div class="p-meta">لا يوجد تشخيص مسجل</div>'}
     </div>`).join('');
+  icons();
 }
 
 // ---------- الإعدادات ----------
@@ -798,7 +836,7 @@ function editClinic(id) {
 
 function renderClinicsManager() {
   const box = $('clinics-list');
-  if (!clinics.length) { box.innerHTML = '<p class="empty-msg">لا توجد عيادات بعد</p>'; return; }
+  if (!clinics.length) { box.innerHTML = '<p class="empty-msg"><i data-lucide="building-2"></i>لا توجد عيادات بعد</p>'; icons(); return; }
   box.innerHTML = clinics.map(c => `
     <div class="clinic-item">
       <div>
@@ -810,6 +848,7 @@ function renderClinicsManager() {
         <button class="btn-danger" onclick="deleteClinic('${c.id}')">حذف</button>
       </div>
     </div>`).join('');
+  icons();
 }
 
 async function deleteClinic(id) {
@@ -851,11 +890,12 @@ async function addStaff() {
 async function renderStaffList() {
   const box = $('staff-list');
   const snap = await db.collection('staff').get();
-  if (snap.empty) { box.innerHTML = '<p class="empty-msg" style="padding:10px">لا يوجد موظفين</p>'; return; }
+  if (snap.empty) { box.innerHTML = '<p class="empty-msg" style="padding:10px">لا يوجد موظفين</p>'; icons(); return; }
   box.innerHTML = '<h4 style="margin-top:14px">الموظفون:</h4>' + snap.docs.map(d => {
     const u = d.data();
     return `<div class="clinic-item"><span>${u.name} — ${d.id}</span><button class="btn-danger" style="width:auto;padding:4px 12px;margin:0;font-size:12px" onclick="deleteStaff('${d.id}')">حذف</button></div>`;
   }).join('');
+  icons();
 }
 
 async function deleteStaff(id) {
@@ -876,10 +916,92 @@ function logout() {
 // ---------- تبديل التبويبات ----------
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.nav-item[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
+  const pt = $('page-title'); if (pt) pt.textContent = TAB_TITLES[name] || '';
+  toggleSidebar(false);
   if (name === 'patients') loadPatients();
   if (name === 'today') loadTodayData();
+  if (name === 'overview') loadStats();
+  icons();
+}
+
+// ---------- نظرة عامة: إحصائيات ورسوم ----------
+let charts = {};
+async function loadStats() {
+  try {
+    const [todaySnap, allSnap] = await Promise.all([
+      db.collection('bookings').where('date', '==', todayStr()).get(),
+      db.collection('bookings').get()
+    ]);
+    const t = todayStr();
+    const todays = todaySnap.docs.map(d => d.data());
+    const all = allSnap.docs.map(d => d.data());
+
+    const patients = new Set(all.map(b => b.phone || b.patientName)).size;
+    const pending = todays.filter(b => !['done', 'cancelled'].includes(b.status)).length;
+    const revenue = todays.filter(b => b.paymentStatus === 'paid')
+      .reduce((s, b) => s + (parseFloat(b.fee) || 0), 0);
+
+    const cards = [
+      { icon: 'calendar-check', label: 'حجوزات اليوم', value: todays.length, color: 'var(--teal)', bg: 'var(--teal-soft)' },
+      { icon: 'clock', label: 'حجوزات معلقة', value: pending, color: 'var(--navy-3)', bg: 'var(--blue-soft)' },
+      { icon: 'users', label: 'إجمالي المرضى', value: patients, color: '#7c3aed', bg: '#ede9fe' },
+      { icon: 'banknote', label: 'إيراد اليوم (مدفوع)', value: revenue + ' ج.م', color: 'var(--success)', bg: '#dcfce7' }
+    ];
+    $('stats-grid').innerHTML = cards.map(c => `
+      <div class="stat-card" style="--stat-color:${c.color};--stat-bg:${c.bg}">
+        <div class="stat-icon"><i data-lucide="${c.icon}"></i></div>
+        <div class="stat-info"><strong>${c.value}</strong><span>${c.label}</span></div>
+      </div>`).join('');
+
+    renderCharts(todays, all);
+    const tc = $('today-count'); if (tc) tc.textContent = todays.length;
+    icons();
+  } catch (e) { console.error(e); }
+}
+
+function renderCharts(todays, all) {
+  if (!window.Chart) return;
+  const t = todayStr();
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const ds = d.toISOString().slice(0, 10);
+    days.push({ label: DAY_NAMES[d.getDay()], count: all.filter(b => b.date === ds).length });
+  }
+  if (charts.week) charts.week.destroy();
+  charts.week = new Chart($('chart-week'), {
+    type: 'bar',
+    data: {
+      labels: days.map(d => d.label),
+      datasets: [{
+        label: 'الحجوزات', data: days.map(d => d.count),
+        backgroundColor: 'rgba(14,159,138,.75)', borderRadius: 8, maxBarThickness: 42
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+    }
+  });
+
+  const types = { 'كشف': 0, 'استشارة': 0 };
+  todays.forEach(b => { if (types[b.visitType] !== undefined) types[b.visitType]++; });
+  if (charts.types) charts.types.destroy();
+  charts.types = new Chart($('chart-types'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(types),
+      datasets: [{
+        data: Object.values(types),
+        backgroundColor: ['#0e9f8a', '#1e4a75'],
+        borderWidth: 0
+      }]
+    },
+    options: { plugins: { legend: { position: 'bottom' } }, cutout: '62%' }
+  });
 }
 
 // ---------- تشغيل ----------
