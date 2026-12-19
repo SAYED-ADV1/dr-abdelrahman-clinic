@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 
@@ -23,6 +23,7 @@
     <div class="hero-content">
       <div class="logo-badge" id="app-logo">🏥</div>
       <h1 id="app-name">عيادات دكتور عبد الرحمن وهبة</h1>
+      <p class="hero-tagline" id="app-tagline"></p>
       <p class="hero-sub">رعاية صحية بأعلى معايير الجودة — احجز موعدك الآن</p>
     </div>
   </div>
@@ -91,6 +92,8 @@
         <option value="">اختر العيادة</option>
       </select>
       <p id="clinic-day-warn" class="warn-msg hidden"></p>
+      <label>الموعد المتاح *</label>
+      <select id="b-slot" required><option value="">اختر الموعد</option></select>
     </div>
     <button type="submit" class="btn-primary lg" id="book-submit"><i data-lucide="check-circle-2"></i> تأكيد الحجز</button>
   </form>
@@ -198,8 +201,10 @@
         <h1 id="page-title">نظرة عامة</h1>
         <div class="header-actions">
           <button class="btn-shift" id="shift-btn" onclick="handleShift()">تقفيل الشفت</button>
-          <button class="icon-btn" title="الإشعارات"><i data-lucide="bell"></i></button>
-          <button class="icon-btn logout-btn" title="تسجيل خروج" onclick="logout()"><i data-lucide="log-out"></i></button>
+          <button class="icon-btn" id="bell-btn" title="ملاحظات الدكتور" onclick="toggleNotes()">
+            <i data-lucide="bell"></i><span class="dot hidden" id="bell-dot"></span>
+          </button>
+          <div id="notes-panel" class="notes-panel hidden"></div>
         </div>
       </header>
 
@@ -289,6 +294,8 @@
             <h3><i data-lucide="palette"></i> إعدادات البرنامج</h3>
             <label>اسم البرنامج</label>
             <input type="text" id="app-name-input">
+            <label>شعار نصي أسفل الاسم (Slogan)</label>
+            <input type="text" id="app-tagline-input" placeholder="مثال: رعاية صحية متكاملة">
             <label>شعار البرنامج (صورة)</label>
             <input type="file" id="app-logo-input" accept="image/*" class="file-input">
             <div id="logo-preview" class="logo-preview"></div>
@@ -321,6 +328,10 @@
             <input type="text" id="new-clinic-name" placeholder="مثال: عيادة الباطنة">
             <label>أيام العمل (حدد الأيام)</label>
             <div id="clinic-days" class="days-picker"></div>
+            <div class="form-row">
+              <div><label>من الساعة</label><input type="time" id="new-clinic-start"></div>
+              <div><label>إلى الساعة</label><input type="time" id="new-clinic-end"></div>
+            </div>
             <button class="btn-primary" onclick="addClinic()"><i data-lucide="plus"></i> حفظ العيادة</button>
           </div>
 
@@ -363,7 +374,9 @@
         <option value="استشارة">استشارة</option>
       </select>
       <label>العيادة *</label>
-      <select id="m-clinic" required></select>
+      <select id="m-clinic" required onchange="refreshModalSlots()"></select>
+      <label>الموعد المتاح</label>
+      <select id="m-slot"></select>
       <div class="row-btns" style="margin-top:18px">
         <button type="button" class="btn-secondary" onclick="closeBookingModal()">إلغاء</button>
         <button type="submit" class="btn-primary">حفظ</button>
@@ -387,6 +400,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>
