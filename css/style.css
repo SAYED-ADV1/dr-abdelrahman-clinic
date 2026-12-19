@@ -78,6 +78,10 @@ input, select, textarea { font-family: var(--font); }
 .logo-badge img { max-width: 140px; max-height: 140px; border-radius: 26px; object-fit: contain; }
 .patient-hero h1 { font-size: clamp(22px, 5vw, 34px); font-weight: 800; letter-spacing: -.3px; }
 .hero-sub { margin-top: 10px; font-size: 15px; opacity: .85; font-weight: 500; }
+.hero-tagline {
+  margin-top: 8px; font-size: 15px; font-weight: 600; opacity: .92;
+  letter-spacing: .4px; min-height: 1em;
+}
 
 .patient-options { max-width: 640px; margin: -46px auto 0; padding: 0 16px; position: relative; z-index: 2; }
 .opt-card {
@@ -352,6 +356,19 @@ input, select, textarea { font-family: var(--font); }
 .icon-btn .lucide { width: 19px; height: 19px; }
 .icon-btn.logout-btn { color: var(--danger); }
 .icon-btn.logout-btn:hover { background: #fef2f2; border-color: #fecaca; }
+
+/* جرس الإشعارات وملاحظات الدكتور */
+.bell-wrap { position: relative; }
+#notes-panel {
+  position: absolute; top: calc(100% + 10px); left: 0; width: min(330px, 88vw);
+  background: #fff; border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow-lg); padding: 8px; z-index: 300; max-height: 340px; overflow-y: auto;
+}
+.note-item { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.note-item:last-child { border-bottom: none; }
+.note-item strong { color: var(--navy); font-size: 14px; }
+.note-item p { margin: 4px 0; color: var(--text); line-height: 1.6; }
+.note-item small { color: var(--muted); font-weight: 700; }
 .icon-btn .dot { position: absolute; top: 9px; left: 10px; width: 8px; height: 8px; background: var(--danger); border-radius: 50%; border: 2px solid #fff; }
 
 .btn-shift {
