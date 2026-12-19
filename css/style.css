@@ -141,8 +141,8 @@ input, select, textarea { font-family: var(--font); }
 
 .form-card label { display: block; font-weight: 700; font-size: 13.5px; margin: 12px 0 6px; color: var(--navy); }
 .form-card input[type=text], .form-card input[type=tel], .form-card input[type=number],
-.form-card input[type=password], .form-card input[type=date], .form-card select,
-.form-card textarea {
+.form-card input[type=password], .form-card input[type=date], .form-card input[type=time],
+.form-card select, .form-card textarea {
   width: 100%; padding: 13px 15px; border: 1.5px solid var(--border);
   border-radius: var(--radius-sm); font-size: 15px; background: #fbfdff;
   transition: border-color .15s, box-shadow .15s;
@@ -497,6 +497,9 @@ input, select, textarea { font-family: var(--font); }
   background: #fff; font-size: 13.5px; font-weight: 700; color: var(--muted); transition: all .15s;
 }
 .day-chip.selected { background: var(--teal); border-color: var(--teal); color: #fff; }
+.staff-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.staff-check input { accent-color: var(--teal); width: 16px; height: 16px; }
+.time-badge { display: inline-flex; align-items: center; gap: 4px; background: var(--navy); color: #fff; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; }
 
 .clinic-item {
   display: flex; justify-content: space-between; align-items: center;
