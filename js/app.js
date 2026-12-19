@@ -17,6 +17,7 @@ let clinics = [];
 let todayBookings = [];
 let allPatients = [];
 let currentShift = null;
+let upcomingBookings = [];
 let recognition = null;
 let listeningField = null;
 let appSettings = {
@@ -59,7 +60,11 @@ function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $('view-' + name).classList.add('active');
   window.scrollTo(0, 0);
-  if (name === 'book') { loadClinicsForBooking().then(() => { checkClinicDay(); refreshSlots(); }); }
+  if (name === 'book') {
+    const bd = $('b-date');
+    if (bd) { if (!bd.value) bd.value = todayStr(); bd.min = todayStr(); }
+    loadClinicsForBooking().then(() => { checkClinicDay(); refreshSlots(); });
+  }
   icons();
 }
 function goHome() { showView('home'); }
@@ -88,23 +93,28 @@ function ageLabel(b) {
   return b.age ? `${b.age} سنة` : '-';
 }
 
-function clinicOpenToday(clinic) {
+function clinicOpenOn(clinic, dateStr) {
   if (!clinic) return false;
   if (!clinic.days || clinic.days.length === 0) return true;
-  return clinic.days.includes(new Date().getDay());
+  const d = new Date((dateStr || todayStr()) + 'T12:00:00');
+  return clinic.days.includes(d.getDay());
 }
+function clinicOpenToday(clinic) { return clinicOpenOn(clinic, todayStr()); }
+function selectedBookingDate() { return $('b-date') ? ($('b-date').value || todayStr()) : todayStr(); }
+function onBookingDateChange() { checkClinicDay(); refreshSlots(); }
 
 function checkClinicDay() {
   const clinic = clinics.find(c => c.id === $('b-clinic').value);
   const warn = $('clinic-day-warn');
   const btn = $('book-submit');
+  const date = selectedBookingDate();
   if (!clinic) { warn.classList.add('hidden'); btn.disabled = false; return; }
-  if (clinicOpenToday(clinic)) {
+  if (clinicOpenOn(clinic, date)) {
     warn.classList.add('hidden');
     btn.disabled = false;
   } else {
     const days = (clinic.days || []).map(d => DAY_NAMES[d]).join('، ');
-    warn.textContent = `⚠️ العيادة غير متاحة اليوم — أيام العمل: ${days}`;
+    warn.textContent = `⚠️ العيادة غير متاحة يوم ${date} — أيام العمل: ${days}`;
     warn.classList.remove('hidden');
     btn.disabled = true;
     $('b-slot').innerHTML = '<option value="">اختر الموعد</option>';
@@ -112,11 +122,13 @@ function checkClinicDay() {
 }
 
 // ---------- مواعيد العيادة المتاحة ( كل 30 دقيقة ) ----------
-let publicTodayBookings = null;
-async function loadPublicToday() {
-  if (publicTodayBookings) return;
-  const s = await db.collection('bookings').where('date', '==', todayStr()).get();
-  publicTodayBookings = s.docs.map(d => d.data());
+const publicCache = {};
+async function bookingsOn(date) {
+  if (!publicCache[date]) {
+    const s = await db.collection('bookings').where('date', '==', date).get();
+    publicCache[date] = s.docs.map(d => d.data());
+  }
+  return publicCache[date];
 }
 
 function slotOptions(clinic, bookings) {
@@ -156,17 +168,23 @@ function fillSlotSelect(sel, clinic, bookings, selected) {
 async function refreshSlots() {
   const clinic = clinics.find(c => c.id === $('b-clinic').value);
   const sel = $('b-slot');
-  if (!clinic || !clinicOpenToday(clinic)) {
+  const date = selectedBookingDate();
+  if (!clinic || !clinicOpenOn(clinic, date)) {
     sel.innerHTML = '<option value="">اختر الموعد</option>';
     return;
   }
-  try { await loadPublicToday(); } catch (e) { /* نتجاهل */ }
-  fillSlotSelect(sel, clinic, publicTodayBookings || [], null);
+  try {
+    const list = await bookingsOn(date);
+    fillSlotSelect(sel, clinic, list, null);
+  } catch (e) { /* نتجاهل */ }
 }
 
-function refreshModalSlots() {
+async function refreshModalSlots() {
   const clinic = clinics.find(c => c.id === $('m-clinic').value);
-  fillSlotSelect($('m-slot'), clinic, todayBookings, $('m-slot').value || null);
+  const date = $('m-book-date').value || todayStr();
+  let list = todayBookings;
+  try { list = await bookingsOn(date); } catch (e) { /* نتجاهل */ }
+  fillSlotSelect($('m-slot'), clinic, list, $('m-slot').value || null);
 }
 
 // ---------- اسم البرنامج والشعار ----------
@@ -399,14 +417,17 @@ $('booking-form').addEventListener('submit', async e => {
   const clinicId = $('b-clinic').value;
   const clinic = clinics.find(c => c.id === clinicId);
   if (!clinic) { toast('اختر العيادة'); return; }
-  if (!clinicOpenToday(clinic)) { toast('العيادة غير متاحة اليوم'); return; }
+  const date = selectedBookingDate();
+  if (!clinicOpenOn(clinic, date)) { toast(`العيادة غير متاحة يوم ${date}`); return; }
 
-  // ميعاد بداية الحجز من الإعدادات
-  const bs = (appSettings.bookingStart || '08:00').split(':').map(Number);
-  const now = new Date();
-  if (now.getHours() * 60 + now.getMinutes() < bs[0] * 60 + bs[1]) {
-    toast(`الحجز يفتح الساعة ${appSettings.bookingStart}`);
-    return;
+  // ميعاد بداية الحجز من الإعدادات (يومياً — ينطبق على حجوزات اليوم فقط)
+  if (date === todayStr()) {
+    const bs = (appSettings.bookingStart || '08:00').split(':').map(Number);
+    const now = new Date();
+    if (now.getHours() * 60 + now.getMinutes() < bs[0] * 60 + bs[1]) {
+      toast(`الحجز يفتح الساعة ${appSettings.bookingStart}`);
+      return;
+    }
   }
 
   const slot = $('b-slot').value;
@@ -418,7 +439,6 @@ $('booking-form').addEventListener('submit', async e => {
   if (isNaN(ageYears) || isNaN(ageMonths)) { toast('اكتب عمر المريض (سنوات وشهور)'); return; }
 
   // رقم حجز يومي: الكشف أرقام فردية (1,3,5) والاستشارة زوجية (2,4,6)
-  const date = todayStr();
   let seq;
   try {
     seq = await nextSeq(date, visitType);
@@ -484,6 +504,8 @@ async function openBookingModal(b) {
     ? `<i data-lucide="pencil"></i> تعديل الحجز #${b.seq}`
     : `<i data-lucide="calendar-plus"></i> حجز موعد جديد`;
   $('m-id').value = isEdit ? b.id : '';
+  $('m-book-date').value = isEdit ? (b.date || todayStr()) : todayStr();
+  $('m-book-date').min = todayStr();
   $('m-name').value = isEdit ? b.patientName : '';
   $('m-phone').value = isEdit ? b.phone : '';
   $('m-years').value = isEdit ? (b.ageYears || 0) : '';
@@ -530,14 +552,15 @@ $('modal-book-form').addEventListener('submit', async e => {
   try {
     const mSlot = $('m-slot').value;
   if (id) {
-      const old = todayBookings.find(x => x.id === id);
+      const old = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
+      data.date = $('m-book-date').value || (old && old.date) || todayStr();
       if (mSlot) data.scheduledTime = mSlot;
       else if (old) data.scheduledTime = slotTime(old.seq);
       await db.collection('bookings').doc(id).update(data);
       toast('تم تعديل الحجز');
     } else {
       if (!mSlot) { toast('اختر الموعد المتاح'); return; }
-      const date = todayStr();
+      const date = $('m-book-date').value || todayStr();
       const seq = await nextSeq(date, data.visitType);
       await db.collection('bookings').doc(`${date}-${data.visitType}-${seq}`).set({
         ...data, seq, date, scheduledTime: mSlot,
@@ -548,7 +571,8 @@ $('modal-book-form').addEventListener('submit', async e => {
       toast(`تم الحجز — رقم الحجز ${seq}`);
     }
     closeBookingModal();
-    publicTodayBookings = null;
+    publicCache[$('m-book-date').value || todayStr()] = null;
+    publicCache[todayStr()] = null;
     await loadTodayData();
     loadStats();
   } catch (err) {
@@ -710,17 +734,45 @@ async function enterDashboard() {
 // ---------- بيانات اليوم ----------
 async function loadTodayData() {
   const t = todayStr();
-  const [bSnap, sSnap] = await Promise.all([
+  const [bSnap, sSnap, uSnap] = await Promise.all([
     db.collection('bookings').where('date', '==', t).get(),
-    db.collection('shifts').doc(t).get()
+    db.collection('shifts').doc(t).get(),
+    db.collection('bookings').where('date', '>', t).orderBy('date').limit(50).get().catch(() => null)
   ]);
   todayBookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
   todayBookings.sort((a, b) => (a.seq || 0) - (b.seq || 0));
+  upcomingBookings = uSnap ? uSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
   currentShift = sSnap.exists ? { id: sSnap.id, ...sSnap.data() } : null;
   const tc = $('today-count'); if (tc) tc.textContent = todayBookings.length;
   renderToday();
+  renderUpcoming();
   renderShiftButton();
   renderNotesBadge();
+}
+
+function renderUpcoming() {
+  const list = $('upcoming-list');
+  if (!list) return;
+  if (!upcomingBookings.length) { list.innerHTML = ''; return; }
+  list.innerHTML = `<h3 style="color:var(--navy);font-size:15px;margin:18px 0 10px;display:flex;align-items:center;gap:7px"><i data-lucide="calendar-clock"></i> حجوزات قادمة</h3>` +
+    upcomingBookings.map(b => `
+    <div class="booking-card">
+      <div class="b-head">
+        <span class="b-name">#${b.seq} — ${b.patientName}</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span class="b-num">${b.date}</span>
+          <button class="btn-edit" onclick="openBookingModal(upcomingBookings.find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>
+        </span>
+      </div>
+      <div class="b-info">
+        <span><i data-lucide="phone"></i> ${b.phone}</span>
+        <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
+        <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
+        <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span>` : ''}
+      </div>
+    </div>`).join('');
+  icons();
 }
 
 // ---------- ملاحظات الدكتور للطاقم ----------
