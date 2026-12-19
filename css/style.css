@@ -43,6 +43,7 @@ input, select, textarea { font-family: var(--font); }
 
 .view { display: none; }
 .view.active { display: block; }
+.view.active.patient-view { display: flex; }
 .hidden { display: none !important; }
 
 /* أيقونات Lucide */
@@ -52,7 +53,7 @@ input, select, textarea { font-family: var(--font); }
    واجهة المريض
    ============================================================ */
 
-.patient-view { min-height: 100vh; display: flex; flex-direction: column; }
+.patient-view { min-height: 100vh; flex-direction: column; }
 
 .patient-hero {
   position: relative; overflow: hidden;
