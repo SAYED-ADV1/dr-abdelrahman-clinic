@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 
@@ -228,6 +228,9 @@
 
         <!-- حجوزات اليوم -->
         <div id="tab-today" class="tab-content hidden">
+          <div class="tab-head">
+            <button class="btn-primary" onclick="openBookingModal()"><i data-lucide="plus"></i> حجز جديد</button>
+          </div>
           <div id="today-list" class="booking-list"></div>
         </div>
 
@@ -338,6 +341,36 @@
     </div>
   </div>
 </section>
+
+<!-- نافذة حجز / تعديل موعد (للطاقم الطبي) -->
+<div id="booking-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="modal-title"><i data-lucide="calendar-plus"></i> حجز موعد جديد</h3>
+    <form id="modal-book-form" class="form-card" style="box-shadow:none;border:none;padding:0;margin:0;max-width:none">
+      <input type="hidden" id="m-id">
+      <label>اسم المريض *</label>
+      <input type="text" id="m-name" required>
+      <label>رقم الهاتف *</label>
+      <input type="tel" id="m-phone" required>
+      <label>عمر المريض (سنوات / شهور) *</label>
+      <div class="row-btns">
+        <input type="number" id="m-years" min="0" max="120" placeholder="السنوات" required>
+        <input type="number" id="m-months" min="0" max="11" placeholder="الشهور" required>
+      </div>
+      <label>نوع الكشف *</label>
+      <select id="m-type">
+        <option value="كشف">كشف</option>
+        <option value="استشارة">استشارة</option>
+      </select>
+      <label>العيادة *</label>
+      <select id="m-clinic" required></select>
+      <div class="row-btns" style="margin-top:18px">
+        <button type="button" class="btn-secondary" onclick="closeBookingModal()">إلغاء</button>
+        <button type="submit" class="btn-primary">حفظ</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <!-- الفوتر -->
 <footer class="app-footer">
