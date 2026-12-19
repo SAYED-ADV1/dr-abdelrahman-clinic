@@ -19,7 +19,11 @@ let allPatients = [];
 let currentShift = null;
 let recognition = null;
 let listeningField = null;
-let appSettings = { appName: DEFAULT_APP_NAME, logo: '' };
+let appSettings = {
+  appName: DEFAULT_APP_NAME, logo: '',
+  bookingStart: '08:00', doctorArrival: '10:00',
+  casesPerSlot: 5, staffTabs: ['today', 'settings']
+};
 
 // ---------- أدوات ----------
 const $ = id => document.getElementById(id);
@@ -110,9 +114,69 @@ function checkClinicDay() {
 async function loadAppSettings() {
   try {
     const d = await db.collection('settings').doc('app').get();
-    if (d.exists) appSettings = { appName: DEFAULT_APP_NAME, logo: '', ...d.data() };
+    if (d.exists) appSettings = {
+      appName: DEFAULT_APP_NAME, logo: '',
+      bookingStart: '08:00', doctorArrival: '10:00',
+      casesPerSlot: 5, staffTabs: ['today', 'settings'],
+      ...d.data()
+    };
   } catch (e) { /* نتجاهل */ }
   applyAppSettings();
+}
+
+// ---------- إعدادات المواعيد وصلاحيات القوائم ----------
+const STAFF_TAB_DEFS = [
+  ['overview', 'نظرة عامة'], ['today', 'حجوزات اليوم'], ['archive', 'الأرشيف'],
+  ['patients', 'المرضى'], ['settings', 'الإعدادات']
+];
+let currentTab = 'overview';
+
+function slotTime(seq) {
+  const [ah, am] = (appSettings.doctorArrival || '10:00').split(':').map(Number);
+  const per = parseInt(appSettings.casesPerSlot) || 5;
+  const slot = Math.floor((seq - 1) / per);
+  const total = ah * 60 + am + slot * 30;
+  return `${pad(Math.floor(total / 60) % 24)}:${pad(total % 60)}`;
+}
+
+function renderStaffTabsPicker() {
+  const box = $('staff-tabs-box');
+  if (!box) return;
+  box.innerHTML = STAFF_TAB_DEFS.map(([key, label]) => `
+    <label class="day-chip staff-check">
+      <input type="checkbox" value="${key}" ${(appSettings.staffTabs || []).includes(key) ? 'checked' : ''}>
+      ${label}
+    </label>`).join('');
+}
+
+async function saveStaffTabs() {
+  const tabs = [...$('staff-tabs-box').querySelectorAll('input:checked')].map(i => i.value);
+  if (!tabs.length) { toast('لازم تختار قائمة واحدة على الأقل'); return; }
+  appSettings.staffTabs = tabs;
+  await db.collection('settings').doc('app').set(appSettings, { merge: true });
+  applyStaffTabs();
+  toast('تم حفظ القوائم الظاهرة للموظفين');
+}
+
+function applyStaffTabs() {
+  const allowed = currentUser && currentUser.role !== 'doctor'
+    ? (appSettings.staffTabs || ['today', 'settings']) : null;
+  document.querySelectorAll('.nav-item[data-tab]').forEach(b => {
+    b.classList.toggle('hidden', !!allowed && !allowed.includes(b.dataset.tab));
+  });
+  if (allowed && !allowed.includes(currentTab)) switchTab(allowed[0] || 'today');
+}
+
+async function saveScheduleSettings() {
+  appSettings.bookingStart = $('set-book-start').value || '08:00';
+  appSettings.doctorArrival = $('set-arrival').value || '10:00';
+  appSettings.casesPerSlot = Math.max(1, parseInt($('set-cases').value) || 5);
+  await db.collection('settings').doc('app').set({
+    bookingStart: appSettings.bookingStart,
+    doctorArrival: appSettings.doctorArrival,
+    casesPerSlot: appSettings.casesPerSlot
+  }, { merge: true });
+  toast('تم حفظ إعدادات المواعيد');
 }
 
 function applyAppSettings() {
@@ -276,20 +340,36 @@ $('booking-form').addEventListener('submit', async e => {
   if (!clinic) { toast('اختر العيادة'); return; }
   if (!clinicOpenToday(clinic)) { toast('العيادة غير متاحة اليوم'); return; }
 
+  // ميعاد بداية الحجز من الإعدادات
+  const bs = (appSettings.bookingStart || '08:00').split(':').map(Number);
+  const now = new Date();
+  if (now.getHours() * 60 + now.getMinutes() < bs[0] * 60 + bs[1]) {
+    toast(`الحجز يفتح الساعة ${appSettings.bookingStart}`);
+    return;
+  }
+
+  const visitType = $('b-type').value;
   const ageYears = parseInt($('b-years').value);
   const ageMonths = parseInt($('b-months').value);
   if (isNaN(ageYears) || isNaN(ageMonths)) { toast('اكتب عمر المريض (سنوات وشهور)'); return; }
 
-  // رقم حجز يومي يبدأ من 1 - العداد في counters/{date}
+  // رقم حجز يومي: الكشف أرقام فردية (1,3,5) والاستشارة زوجية (2,4,6)
   const date = todayStr();
   let seq;
   try {
     seq = await db.runTransaction(async tx => {
       const ref = db.collection('counters').doc(date);
       const snap = await tx.get(ref);
-      const next = (snap.exists ? (snap.data().last || 0) : 0) + 1;
-      tx.set(ref, { last: next, date }, { merge: true });
-      return next;
+      const d = snap.exists ? snap.data() : {};
+      if (visitType === 'كشف') {
+        const n = (d.exam || 0) + 1;
+        tx.set(ref, { date, exam: n, consult: d.consult || 0 }, { merge: true });
+        return n * 2 - 1;
+      } else {
+        const n = (d.consult || 0) + 1;
+        tx.set(ref, { date, exam: d.exam || 0, consult: n }, { merge: true });
+        return n * 2;
+      }
     });
   } catch (err) {
     toast('خطأ في توليد رقم الحجز: ' + err.message);
@@ -302,7 +382,8 @@ $('booking-form').addEventListener('submit', async e => {
     phone: $('b-phone').value.trim(),
     ageYears,
     ageMonths,
-    visitType: $('b-type').value,
+    visitType,
+    scheduledTime: slotTime(seq),
     clinicId: clinic.id,
     clinicName: clinic.name,
     date,
@@ -315,10 +396,11 @@ $('booking-form').addEventListener('submit', async e => {
   };
 
   try {
-    await db.collection('bookings').doc(`${date}-${seq}`).set(data);
+    await db.collection('bookings').doc(`${date}-${visitType}-${seq}`).set(data);
     $('booking-form').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
     $('booking-number').textContent = seq;
+    $('booking-time').textContent = `موعد الكشف: ${slotTime(seq)}`;
     window.scrollTo(0, 0);
     icons();
   } catch (err) {
@@ -330,6 +412,7 @@ function resetBooking() {
   $('booking-form').reset();
   $('booking-form').classList.remove('hidden');
   $('booking-success').classList.add('hidden');
+  $('booking-time').textContent = '';
 }
 
 // ---------- استعلام عن الحجز (رقم / اسم / تليفون) ----------
@@ -358,6 +441,7 @@ function bookingCardHTML(b, showDate = true) {
     <div class="info-row"><span class="label">رقم الهاتف</span><span>${b.phone}</span></div>
     <div class="info-row"><span class="label">العمر</span><span>${ageLabel(b)}</span></div>
     <div class="info-row"><span class="label">نوع الكشف</span><span>${b.visitType}</span></div>
+    ${b.scheduledTime ? `<div class="info-row"><span class="label">موعد الكشف</span><span><span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span></span></div>` : ''}
     <div class="info-row"><span class="label">العيادة</span><span>${b.clinicName}</span></div>
     ${showDate ? `<div class="info-row"><span class="label">التاريخ</span><span>${b.date}</span></div>` : ''}
     <div class="info-row"><span class="label">حالة الحجز</span><span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></div>`;
@@ -448,22 +532,29 @@ async function enterDashboard() {
   $('doctor-staff').classList.toggle('hidden', !isDoctor);
   $('doctor-app-settings').classList.toggle('hidden', !isDoctor);
   $('doctor-login-settings').classList.toggle('hidden', !isDoctor);
+  $('doctor-schedule').classList.toggle('hidden', !isDoctor);
+  $('doctor-tabs').classList.toggle('hidden', !isDoctor);
   if (isDoctor) $('current-login').textContent = `رقم الدخول الحالي: ${currentUser.id}`;
 
   $('set-name').value = currentUser.name || '';
   $('app-name-input').value = appSettings.appName || DEFAULT_APP_NAME;
   $('logo-preview').innerHTML = appSettings.logo ? `<img src="${appSettings.logo}">` : '';
+  $('set-book-start').value = appSettings.bookingStart || '08:00';
+  $('set-arrival').value = appSettings.doctorArrival || '10:00';
+  $('set-cases').value = appSettings.casesPerSlot || 5;
 
   if (isDoctor) {
     renderClinicsManager();
     renderStaffList();
     renderDaysPicker();
+    renderStaffTabsPicker();
   }
 
   await loadTodayData();
   loadPatients();
   showView('dashboard');
-  switchTab('overview');
+  switchTab(appSettings.staffTabs && currentUser.role !== 'doctor' && !appSettings.staffTabs.includes('overview') ? appSettings.staffTabs[0] : 'overview');
+  applyStaffTabs();
   loadStats();
 }
 
@@ -501,6 +592,7 @@ function renderToday() {
         <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
         <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
         <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span>` : ''}
       </div>
       <div class="card-controls">
         <select class="f-status" ${locked ? 'disabled' : ''}>
@@ -682,6 +774,7 @@ async function searchArchive() {
         <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
         <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
         <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span>` : ''}
       </div>
       <div class="b-info">
         <span>الحالة: <span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></span>
@@ -915,6 +1008,12 @@ function logout() {
 
 // ---------- تبديل التبويبات ----------
 function switchTab(name) {
+  if (currentUser && currentUser.role !== 'doctor' &&
+      !(appSettings.staffTabs || ['today', 'settings']).includes(name)) {
+    toast('القائمة دي غير متاحة لحسابك');
+    return;
+  }
+  currentTab = name;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.nav-item[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
