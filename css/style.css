@@ -58,7 +58,7 @@ input, select, textarea { font-family: var(--font); }
 .patient-hero {
   position: relative; overflow: hidden;
   background: linear-gradient(135deg, var(--navy) 0%, var(--navy-3) 55%, var(--teal) 130%);
-  padding: 64px 20px 90px; text-align: center; color: #fff;
+  padding: 72px 20px 100px; text-align: center; color: #fff;
 }
 .patient-hero .hero-bg {
   position: absolute; inset: 0; opacity: .12;
@@ -68,14 +68,14 @@ input, select, textarea { font-family: var(--font); }
 }
 .hero-content { position: relative; z-index: 1; }
 .logo-badge {
-  width: 92px; height: 92px; margin: 0 auto 18px;
+  width: 128px; height: 128px; margin: 0 auto 20px;
   background: rgba(255,255,255,.14); backdrop-filter: blur(8px);
-  border: 1px solid rgba(255,255,255,.25); border-radius: 26px;
+  border: 1px solid rgba(255,255,255,.25); border-radius: 32px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 46px; box-shadow: var(--shadow-lg);
+  font-size: 62px; box-shadow: var(--shadow-lg);
 }
 .logo-badge.small { width: 74px; height: 74px; font-size: 36px; border-radius: 20px; }
-.logo-badge img { max-width: 70px; max-height: 70px; border-radius: 14px; }
+.logo-badge img { max-width: 96px; max-height: 96px; border-radius: 18px; object-fit: contain; }
 .patient-hero h1 { font-size: clamp(22px, 5vw, 34px); font-weight: 800; letter-spacing: -.3px; }
 .hero-sub { margin-top: 10px; font-size: 15px; opacity: .85; font-weight: 500; }
 
