@@ -357,20 +357,7 @@ $('booking-form').addEventListener('submit', async e => {
   const date = todayStr();
   let seq;
   try {
-    seq = await db.runTransaction(async tx => {
-      const ref = db.collection('counters').doc(date);
-      const snap = await tx.get(ref);
-      const d = snap.exists ? snap.data() : {};
-      if (visitType === 'كشف') {
-        const n = (d.exam || 0) + 1;
-        tx.set(ref, { date, exam: n, consult: d.consult || 0 }, { merge: true });
-        return n * 2 - 1;
-      } else {
-        const n = (d.consult || 0) + 1;
-        tx.set(ref, { date, exam: d.exam || 0, consult: n }, { merge: true });
-        return n * 2;
-      }
-    });
+    seq = await nextSeq(date, visitType);
   } catch (err) {
     toast('خطأ في توليد رقم الحجز: ' + err.message);
     return;
@@ -405,6 +392,92 @@ $('booking-form').addEventListener('submit', async e => {
     icons();
   } catch (err) {
     toast('حدث خطأ أثناء الحجز: ' + err.message);
+  }
+});
+
+// رقم تسلسلي يومي: كشف = فردي (1,3,5) / استشارة = زوجي (2,4,6)
+async function nextSeq(date, visitType) {
+  return db.runTransaction(async tx => {
+    const ref = db.collection('counters').doc(date);
+    const snap = await tx.get(ref);
+    const d = snap.exists ? snap.data() : {};
+    if (visitType === 'كشف') {
+      const n = (d.exam || 0) + 1;
+      tx.set(ref, { date, exam: n, consult: d.consult || 0 }, { merge: true });
+      return n * 2 - 1;
+    }
+    const n = (d.consult || 0) + 1;
+    tx.set(ref, { date, exam: d.exam || 0, consult: n }, { merge: true });
+    return n * 2;
+  });
+}
+
+// ---------- حجز / تعديل موعد من لوحة التحكم ----------
+async function openBookingModal(b) {
+  if (!clinics.length) await loadClinics();
+  const isEdit = !!b;
+  $('modal-title').innerHTML = isEdit
+    ? `<i data-lucide="pencil"></i> تعديل الحجز #${b.seq}`
+    : `<i data-lucide="calendar-plus"></i> حجز موعد جديد`;
+  $('m-id').value = isEdit ? b.id : '';
+  $('m-name').value = isEdit ? b.patientName : '';
+  $('m-phone').value = isEdit ? b.phone : '';
+  $('m-years').value = isEdit ? (b.ageYears || 0) : '';
+  $('m-months').value = isEdit ? (b.ageMonths || 0) : '';
+  $('m-type').value = isEdit ? b.visitType : 'كشف';
+  $('m-type').disabled = isEdit; // نوع الكشف مرتبط برقم الحجز (فردي/زوجي) — لا يتغير بعد الحجز
+  const sel = $('m-clinic');
+  sel.innerHTML = '<option value="">اختر العيادة</option>';
+  clinics.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    if (isEdit && c.id === b.clinicId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  $('booking-modal').classList.remove('hidden');
+  icons();
+}
+function closeBookingModal() { $('booking-modal').classList.add('hidden'); }
+
+$('modal-book-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('m-id').value;
+  const clinic = clinics.find(c => c.id === $('m-clinic').value);
+  if (!clinic) { toast('اختر العيادة'); return; }
+  const data = {
+    patientName: $('m-name').value.trim(),
+    phone: $('m-phone').value.trim(),
+    ageYears: parseInt($('m-years').value) || 0,
+    ageMonths: parseInt($('m-months').value) || 0,
+    visitType: $('m-type').value,
+    clinicId: clinic.id,
+    clinicName: clinic.name
+  };
+  if (!data.patientName || !data.phone) { toast('أدخل اسم المريض ورقم الهاتف'); return; }
+
+  try {
+    if (id) {
+      const old = todayBookings.find(x => x.id === id);
+      if (old) data.scheduledTime = slotTime(old.seq);
+      await db.collection('bookings').doc(id).update(data);
+      toast('تم تعديل الحجز');
+    } else {
+      const date = todayStr();
+      const seq = await nextSeq(date, data.visitType);
+      await db.collection('bookings').doc(`${date}-${data.visitType}-${seq}`).set({
+        ...data, seq, date, scheduledTime: slotTime(seq),
+        status: 'new', paymentStatus: 'unpaid', fee: 0,
+        diagnosis: '', treatment: '',
+        createdAt: FieldValue.serverTimestamp()
+      });
+      toast(`تم الحجز — رقم الحجز ${seq}`);
+    }
+    closeBookingModal();
+    await loadTodayData();
+    loadStats();
+  } catch (err) {
+    toast('خطأ: ' + err.message);
   }
 });
 
@@ -585,7 +658,10 @@ function renderToday() {
     <div class="booking-card" data-id="${b.id}">
       <div class="b-head">
         <span class="b-name">#${b.seq} — ${b.patientName}</span>
-        <span class="b-num">${b.date}</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span class="b-num">${b.date}</span>
+          ${!locked ? `<button class="btn-edit" onclick="openBookingModal(todayBookings.find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>` : ''}
+        </span>
       </div>
       <div class="b-info">
         <span><i data-lucide="phone"></i> ${b.phone}</span>
@@ -691,17 +767,27 @@ async function compressImage(file, maxDim = 800, quality = 0.7) {
 // ---------- زر تقفيل الشفت ----------
 function renderShiftButton() {
   const btn = $('shift-btn');
-  if (!currentShift || currentShift.status === 'open') {
+  const isDoctor = currentUser && currentUser.role === 'doctor';
+  if (!currentShift) {
     btn.textContent = 'تقفيل الشفت';
     btn.classList.remove('finalize');
     btn.disabled = false;
+  } else if (currentShift.status === 'pending') {
+    if (isDoctor) {
+      btn.textContent = 'تأكيد تقفيل الشفت';
+      btn.classList.add('finalize');
+      btn.disabled = false;
+    } else {
+      btn.textContent = 'بانتظار تأكيد الدكتور';
+      btn.disabled = true;
+    }
   } else if (currentShift.status === 'closed') {
-    if (currentUser.role === 'doctor') {
+    if (isDoctor) {
       btn.textContent = 'غلق الشفت';
       btn.classList.add('finalize');
       btn.disabled = false;
     } else {
-      btn.textContent = 'الشفت مقفول - بانتظار غلق Dr';
+      btn.textContent = 'بانتظار غلق Dr';
       btn.disabled = true;
     }
   } else {
@@ -713,24 +799,37 @@ function renderShiftButton() {
 async function handleShift() {
   const t = todayStr();
   const ref = db.collection('shifts').doc(t);
+  const isDoctor = currentUser.role === 'doctor';
+  const total = todayBookings
+    .filter(b => b.status !== 'cancelled')
+    .reduce((sum, b) => sum + (parseFloat(b.fee) || 0), 0);
 
-  if (!currentShift || currentShift.status === 'open') {
-    const total = todayBookings
-      .filter(b => b.status !== 'cancelled')
-      .reduce((sum, b) => sum + (parseFloat(b.fee) || 0), 0);
-
-    if (!confirm(`تقفيل الشفت؟\nعدد الحجوزات: ${todayBookings.length}\nإجمالي القيمة: ${total} ج.م`)) return;
+  if (!currentShift) {
+    if (!confirm(isDoctor
+      ? `تقفيل الشفت؟\nعدد الحجوزات: ${todayBookings.length}\nإجمالي القيمة: ${total} ج.م`
+      : `طلب تقفيل الشفت؟\nسيتم إرسال طلب إلى الدكتور للمراجعة والتأكيد.\nعدد الحجوزات: ${todayBookings.length}\nإجمالي القيمة: ${total} ج.م`)) return;
 
     await ref.set({
       date: t,
-      status: 'closed',
+      status: isDoctor ? 'closed' : 'pending',
       total,
-      closedBy: currentUser.id,
-      closedByName: currentUser.name,
+      requestedBy: currentUser.id,
+      requestedByName: currentUser.name,
+      closedBy: isDoctor ? currentUser.id : null,
+      closedByName: isDoctor ? currentUser.name : null,
       closedAt: FieldValue.serverTimestamp()
     });
-    toast('تم تقفيل الشفت - بانتظار الدكتور لغلقه');
-  } else if (currentShift.status === 'closed' && currentUser.role === 'doctor') {
+    toast(isDoctor ? 'تم تقفيل الشفت' : 'تم إرسال طلب التقفيل — بانتظار تأكيد الدكتور');
+  } else if (currentShift.status === 'pending' && isDoctor) {
+    if (!confirm(`تأكيد تقفيل الشفت؟\nالطلب من: ${currentShift.requestedByName || 'موظف'}\nإجمالي القيمة: ${currentShift.total} ج.م`)) return;
+    await ref.update({
+      status: 'closed',
+      confirmedBy: currentUser.id,
+      confirmedByName: currentUser.name,
+      confirmedAt: FieldValue.serverTimestamp()
+    });
+    toast('تم تأكيد تقفيل الشفت — اضغط "غلق الشفت" للإنهاء النهائي');
+  } else if (currentShift.status === 'closed' && isDoctor) {
     if (!confirm(`غلق الشفت نهائياً بإجمالي ${currentShift.total} ج.م؟ لن يمكن تعديل الحجوزات بعد ذلك.`)) return;
     await ref.update({
       status: 'finalized',
