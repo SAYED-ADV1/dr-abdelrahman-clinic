@@ -87,6 +87,8 @@
         </button>
       </div>
       <input type="hidden" id="b-type" value="كشف">
+      <label>يوم الموعد *</label>
+      <input type="date" id="b-date" required onchange="onBookingDateChange()">
       <label>العيادة *</label>
       <select id="b-clinic" required onchange="checkClinicDay()">
         <option value="">اختر العيادة</option>
@@ -237,6 +239,7 @@
             <button class="btn-primary" onclick="openBookingModal()"><i data-lucide="plus"></i> حجز جديد</button>
           </div>
           <div id="today-list" class="booking-list"></div>
+          <div id="upcoming-list"></div>
         </div>
 
         <!-- الأرشيف -->
@@ -359,6 +362,8 @@
     <h3 id="modal-title"><i data-lucide="calendar-plus"></i> حجز موعد جديد</h3>
     <form id="modal-book-form" class="form-card" style="box-shadow:none;border:none;padding:0;margin:0;max-width:none">
       <input type="hidden" id="m-id">
+      <label>يوم الموعد *</label>
+      <input type="date" id="m-book-date" required onchange="refreshModalSlots()">
       <label>اسم المريض *</label>
       <input type="text" id="m-name" required>
       <label>رقم الهاتف *</label>
@@ -400,6 +405,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/app.js?v=7"></script>
 </body>
 </html>
