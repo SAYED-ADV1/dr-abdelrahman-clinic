@@ -89,6 +89,14 @@ function ageLabel(b) {
   return b.age ? `${b.age} سنة` : '-';
 }
 
+function fmtTime(t) {
+  if (!t) return '';
+  const parts = t.split(':').map(Number);
+  const h = parts[0], m = parts[1] || 0;
+  const hh = h % 12 || 12;
+  return `${hh}:${pad(m)} ${h < 12 ? 'صباحاً' : 'مساءً'}`;
+}
+
 function clinicOpenOn(clinic, dateStr) {
   if (!clinic) return false;
   if (!clinic.days || clinic.days.length === 0) return true;
@@ -360,6 +368,19 @@ $('booking-form').addEventListener('submit', async e => {
 
   // رقم حجز يومي: الكشف أرقام فردية (1,3,5) والاستشارة زوجية (2,4,6)
   const date = todayStr();
+
+  // منع تكرار الحجز بنفس الاسم ورقم الهاتف في نفس اليوم
+  try {
+    const name = $('b-name').value.trim();
+    const phone = $('b-phone').value.trim();
+    const daySnap = await db.collection('bookings').where('date', '==', date).get();
+    const dup = daySnap.docs.some(d => {
+      const x = d.data();
+      return x.phone === phone && x.patientName === name;
+    });
+    if (dup) { toast('تم الحجز من قبل بنفس الاسم ورقم الهاتف'); return; }
+  } catch (err) { /* تجاهل وكمّل */ }
+
   let seq;
   try {
     seq = await nextSeq(date, visitType);
@@ -392,7 +413,7 @@ $('booking-form').addEventListener('submit', async e => {
     $('booking-form').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
     $('booking-number').textContent = seq;
-    $('booking-time').textContent = `موعد الكشف: ${slotTime(seq)}`;
+    $('booking-time').textContent = `موعد الكشف: ${fmtTime(slotTime(seq))}`;
     window.scrollTo(0, 0);
     icons();
   } catch (err) {
@@ -519,7 +540,7 @@ function bookingCardHTML(b, showDate = true) {
     <div class="info-row"><span class="label">رقم الهاتف</span><span>${b.phone}</span></div>
     <div class="info-row"><span class="label">العمر</span><span>${ageLabel(b)}</span></div>
     <div class="info-row"><span class="label">نوع الكشف</span><span>${b.visitType}</span></div>
-    ${b.scheduledTime ? `<div class="info-row"><span class="label">موعد الكشف</span><span><span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span></span></div>` : ''}
+    ${b.scheduledTime ? `<div class="info-row"><span class="label">موعد الكشف</span><span><span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span></span></div>` : ''}
     <div class="info-row"><span class="label">العيادة</span><span>${b.clinicName}</span></div>
     ${showDate ? `<div class="info-row"><span class="label">التاريخ</span><span>${b.date}</span></div>` : ''}
     <div class="info-row"><span class="label">حالة الحجز</span><span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></div>`;
@@ -675,7 +696,7 @@ function renderUpcoming() {
         <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
         <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
         <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
-        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span>` : ''}
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
       </div>
     </div>`).join('');
   icons();
@@ -683,7 +704,7 @@ function renderUpcoming() {
 
 // ---------- ملاحظات الدكتور للطاقم ----------
 async function addStaffNote(id) {
-  const b = todayBookings.find(x => x.id === id);
+  const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
   if (!b) return;
   const n = prompt(`ملاحظة للطاقم عن ${b.patientName} (#${b.seq}):`, b.note || '');
   if (n === null) return;
@@ -721,21 +742,14 @@ function toggleNotes() {
   }
 }
 
-function renderToday() {
-  const list = $('today-list');
-  if (!todayBookings.length) {
-    list.innerHTML = '<p class="empty-msg"><i data-lucide="calendar-x"></i>لا توجد حجوزات اليوم</p>';
-    icons();
-    return;
-  }
-  const locked = currentShift && currentShift.status === 'finalized';
-  list.innerHTML = todayBookings.map(b => `
+function dashCardHTML(b, locked) {
+  return `
     <div class="booking-card" data-id="${b.id}">
       <div class="b-head">
         <span class="b-name">#${b.seq} — ${b.patientName}</span>
         <span style="display:flex;align-items:center;gap:8px">
           <span class="b-num">${b.date}</span>
-          ${!locked ? `<button class="btn-edit" onclick="openBookingModal(todayBookings.find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>` : ''}
+          ${!locked ? `<button class="btn-edit" onclick="openBookingModal([...todayBookings,...upcomingBookings].find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>` : ''}
           ${currentUser.role === 'doctor' ? `<button class="btn-edit" title="ملاحظة للطاقم" onclick="addStaffNote('${b.id}')"><i data-lucide="sticky-note"></i></button>` : ''}
           ${b.note ? '<span class="status-badge status-confirmed">📝 ملاحظة</span>' : ''}
         </span>
@@ -745,7 +759,7 @@ function renderToday() {
         <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
         <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
         <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
-        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span>` : ''}
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
       </div>
       <div class="card-controls">
         <select class="f-status" ${locked ? 'disabled' : ''}>
@@ -774,53 +788,89 @@ function renderToday() {
         </div>
         <button class="btn-primary save-btn save-diag" style="margin-top:8px;padding:10px" ${locked ? 'disabled' : ''}>حفظ التشخيص والعلاج والمرفقات</button>
       </details>
-    </div>`).join('');
+    </div>`;
+}
 
-  list.querySelectorAll('.booking-card').forEach(card => {
-    const id = card.dataset.id;
-    card.querySelectorAll('.save-btn').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const booking = todayBookings.find(x => x.id === id);
-        const data = {
-          status: card.querySelector('.f-status').value,
-          paymentStatus: card.querySelector('.f-pay').value,
-          fee: parseFloat(card.querySelector('.f-fee').value) || 0,
-          diagnosis: card.querySelector('.f-diag').value,
-          treatment: card.querySelector('.f-treatment').value
-        };
-        if (btn.classList.contains('save-diag')) {
-          const filesInput = card.querySelector('.f-files');
-          const fresh = (filesInput && filesInput._files) || [];
-          const merged = [...(booking.attachments || []), ...fresh].slice(0, 3);
-          data.attachments = merged;
-          if (filesInput) { filesInput.value = ''; filesInput._files = []; }
-        }
-        try {
-          await db.collection('bookings').doc(id).update(data);
-          Object.assign(booking, data);
-          toast('تم الحفظ');
-        } catch (err) { toast('خطأ: ' + err.message); }
-      });
+function bindDashCard(card) {
+  const id = card.dataset.id;
+  card.querySelectorAll('.save-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const booking = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
+      const data = {
+        status: card.querySelector('.f-status').value,
+        paymentStatus: card.querySelector('.f-pay').value,
+        fee: parseFloat(card.querySelector('.f-fee').value) || 0,
+        diagnosis: card.querySelector('.f-diag').value,
+        treatment: card.querySelector('.f-treatment').value
+      };
+      if (btn.classList.contains('save-diag')) {
+        const filesInput = card.querySelector('.f-files');
+        const fresh = (filesInput && filesInput._files) || [];
+        const merged = [...((booking && booking.attachments) || []), ...fresh].slice(0, 3);
+        data.attachments = merged;
+        if (filesInput) { filesInput.value = ''; filesInput._files = []; }
+      }
+      try {
+        await db.collection('bookings').doc(id).update(data);
+        if (booking) Object.assign(booking, data);
+        toast('تم الحفظ');
+      } catch (err) { toast('خطأ: ' + err.message); }
     });
-    // معاينة المرفقات قبل الحفظ
-    const filesInput = card.querySelector('.f-files');
-    if (filesInput) {
-      filesInput.addEventListener('change', async () => {
-        const picked = [...filesInput.files].slice(0, 3);
-        filesInput._files = [];
-        const prev = card.querySelector('.preview');
-        prev.innerHTML = '';
-        for (const f of picked) {
-          if (!f.type.startsWith('image/')) { toast('الملف لازم يكون صورة'); continue; }
-          const dataUrl = await compressImage(f);
-          filesInput._files.push({ name: f.name, dataUrl });
-          prev.innerHTML += `<div><a href="${dataUrl}" target="_blank"><img src="${dataUrl}"></a><div class="attach-name">${f.name}</div></div>`;
-        }
-      });
-    }
   });
+  const filesInput = card.querySelector('.f-files');
+  if (filesInput) {
+    filesInput.addEventListener('change', async () => {
+      const picked = [...filesInput.files].slice(0, 3);
+      filesInput._files = [];
+      const prev = card.querySelector('.preview');
+      prev.innerHTML = '';
+      for (const f of picked) {
+        if (!f.type.startsWith('image/')) { toast('الملف لازم يكون صورة'); continue; }
+        const dataUrl = await compressImage(f);
+        filesInput._files.push({ name: f.name, dataUrl });
+        prev.innerHTML += `<div><a href="${dataUrl}" target="_blank"><img src="${dataUrl}"></a><div class="attach-name">${f.name}</div></div>`;
+      }
+    });
+  }
+}
+
+function renderToday() {
+  const list = $('today-list');
+  const q = ($('today-search') ? $('today-search').value : '').trim();
+  let rows = todayBookings;
+  if (q) {
+    rows = todayBookings.filter(b =>
+      b.patientName.includes(q) || (b.phone || '').includes(q) || String(b.seq) === q);
+  }
+  if (!rows.length) {
+    list.innerHTML = `<p class="empty-msg"><i data-lucide="calendar-x"></i>${q ? 'لا توجد نتائج مطابقة' : 'لا توجد حجوزات اليوم'}</p>`;
+    icons();
+    return;
+  }
+  list.innerHTML = rows.map(b => `
+    <div class="today-row" onclick="viewBooking('${b.id}')">
+      <span class="tr-num">#${b.seq}</span>
+      <div class="tr-info">
+        <strong>${b.patientName}</strong>
+        <span>${b.phone} — ${b.clinicName} — ${b.visitType}</span>
+      </div>
+      ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
+      <button class="btn-primary tr-view"><i data-lucide="eye"></i> استعراض الحجز</button>
+    </div>`).join('');
   icons();
 }
+
+function viewBooking(id) {
+  const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
+  if (!b) return;
+  const locked = b.date === todayStr() && currentShift && currentShift.status === 'finalized';
+  const wrap = $('detail-content');
+  wrap.innerHTML = dashCardHTML(b, locked);
+  bindDashCard(wrap.querySelector('.booking-card'));
+  $('detail-modal').classList.remove('hidden');
+  icons();
+}
+function closeDetail() { $('detail-modal').classList.add('hidden'); }
 
 // ضغط الصور قبل الرفع (Firestore حد المستند 1MB)
 async function compressImage(file, maxDim = 800, quality = 0.7) {
@@ -967,7 +1017,7 @@ async function searchArchive() {
         <span><i data-lucide="cake"></i> ${ageLabel(b)}</span>
         <span><i data-lucide="building-2"></i> ${b.clinicName}</span>
         <span><i data-lucide="clipboard-list"></i> ${b.visitType}</span>
-        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${b.scheduledTime}</span>` : ''}
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
       </div>
       <div class="b-info">
         <span>الحالة: <span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></span>
