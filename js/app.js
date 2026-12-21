@@ -871,12 +871,13 @@ function renderToday() {
       </div>
       ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
       <button class="btn-primary tr-view" onclick="event.stopPropagation();viewBooking('${b.id}')"><i data-lucide="eye"></i> استعراض الحجز</button>
-      <button class="btn-danger tr-del" title="حذف الحجز" onclick="event.stopPropagation();deleteBooking('${b.id}')"><i data-lucide="trash-2"></i></button>
+      ${currentUser && currentUser.role === 'doctor' ? `<button class="btn-danger tr-del" title="حذف الحجز" onclick="event.stopPropagation();deleteBooking('${b.id}')"><i data-lucide="trash-2"></i></button>` : ''}
     </div>`).join('');
   icons();
 }
 
 async function deleteBooking(id) {
+  if (!currentUser || currentUser.role !== 'doctor') { toast('الحذف متاح للدكتور فقط'); return; }
   const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
   if (!b) return;
   if (!confirm(`حذف حجز #${b.seq} — ${b.patientName}؟`)) return;
