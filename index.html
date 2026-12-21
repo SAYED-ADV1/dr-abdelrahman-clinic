@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 
@@ -232,6 +232,10 @@
         <!-- حجوزات اليوم -->
         <div id="tab-today" class="tab-content hidden">
           <div class="tab-head">
+            <div class="search-box" style="flex:1">
+              <i data-lucide="search"></i>
+              <input type="text" id="today-search" placeholder="ابحث بالاسم أو الهاتف أو رقم الحجز" oninput="renderToday()">
+            </div>
             <button class="btn-primary" onclick="openBookingModal()"><i data-lucide="plus"></i> حجز جديد</button>
           </div>
           <div id="today-list" class="booking-list"></div>
@@ -352,6 +356,17 @@
   </div>
 </section>
 
+<!-- نافذة استعراض الحجز -->
+<div id="detail-modal" class="modal hidden">
+  <div class="modal-card" style="max-width:580px">
+    <h3><i data-lucide="file-text"></i> بيانات الحجز</h3>
+    <div id="detail-content"></div>
+    <div class="row-btns" style="margin-top:16px">
+      <button class="btn-secondary" onclick="closeDetail()">إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <!-- نافذة حجز / تعديل موعد (للطاقم الطبي) -->
 <div id="booking-modal" class="modal hidden">
   <div class="modal-card">
@@ -397,6 +412,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/app.js?v=9"></script>
 </body>
 </html>
