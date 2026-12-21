@@ -346,8 +346,14 @@ async function loadClinicsForBooking() {
 }
 
 // ---------- حجز موعد ----------
+let bookingBusy = false;
 $('booking-form').addEventListener('submit', async e => {
   e.preventDefault();
+  if (bookingBusy) return; // منع الضغط المتكرر — أول ضغطة بس اللي بتتحفظ
+  bookingBusy = true;
+  const submitBtn = $('book-submit');
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = '.6'; }
+  try {
   const clinicId = $('b-clinic').value;
   const clinic = clinics.find(c => c.id === clinicId);
   if (!clinic) { toast('اختر العيادة'); return; }
@@ -419,6 +425,10 @@ $('booking-form').addEventListener('submit', async e => {
   } catch (err) {
     toast('حدث خطأ أثناء الحجز: ' + err.message);
   }
+  } finally {
+    bookingBusy = false;
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.style.opacity = ''; }
+  }
 });
 
 // رقم تسلسلي يومي: كشف = فردي (1,3,5) / استشارة = زوجي (2,4,6)
@@ -466,8 +476,12 @@ async function openBookingModal(b) {
 }
 function closeBookingModal() { $('booking-modal').classList.add('hidden'); }
 
+let modalBusy = false;
 $('modal-book-form').addEventListener('submit', async e => {
   e.preventDefault();
+  if (modalBusy) return;
+  modalBusy = true;
+  try {
   const id = $('m-id').value;
   const clinic = clinics.find(c => c.id === $('m-clinic').value);
   if (!clinic) { toast('اختر العيادة'); return; }
@@ -505,6 +519,7 @@ $('modal-book-form').addEventListener('submit', async e => {
   } catch (err) {
     toast('خطأ: ' + err.message);
   }
+  } finally { modalBusy = false; }
 });
 
 function resetBooking() {
@@ -855,9 +870,23 @@ function renderToday() {
         <span>${b.phone} — ${b.clinicName} — ${b.visitType}</span>
       </div>
       ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
-      <button class="btn-primary tr-view"><i data-lucide="eye"></i> استعراض الحجز</button>
+      <button class="btn-primary tr-view" onclick="event.stopPropagation();viewBooking('${b.id}')"><i data-lucide="eye"></i> استعراض الحجز</button>
+      <button class="btn-danger tr-del" title="حذف الحجز" onclick="event.stopPropagation();deleteBooking('${b.id}')"><i data-lucide="trash-2"></i></button>
     </div>`).join('');
   icons();
+}
+
+async function deleteBooking(id) {
+  const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
+  if (!b) return;
+  if (!confirm(`حذف حجز #${b.seq} — ${b.patientName}؟`)) return;
+  try {
+    await db.collection('bookings').doc(id).delete();
+    toast('تم حذف الحجز');
+    if ($('detail-modal') && !$('detail-modal').classList.contains('hidden')) closeDetail();
+    await loadTodayData();
+    loadStats();
+  } catch (err) { toast('خطأ: ' + err.message); }
 }
 
 function viewBooking(id) {
