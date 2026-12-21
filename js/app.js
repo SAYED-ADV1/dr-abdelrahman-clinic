@@ -61,6 +61,7 @@ function showView(name) {
   $('view-' + name).classList.add('active');
   window.scrollTo(0, 0);
   if (name === 'book') { loadClinicsForBooking().then(checkClinicDay); }
+  if (name === 'home') { loadClinics().then(renderClinicsSchedule).catch(() => {}); }
   icons();
 }
 function goHome() { showView('home'); }
@@ -1173,18 +1174,22 @@ async function addClinic() {
   const days = [...selectedDays].sort();
   const startTime = $('new-clinic-start').value || null;
   const endTime = $('new-clinic-end').value || null;
+  const address = $('new-clinic-address').value.trim() || null;
+  const mapLink = $('new-clinic-map').value.trim() || null;
 
   if (editingClinicId) {
-    await db.collection('clinics').doc(editingClinicId).update({ name, days, startTime, endTime });
+    await db.collection('clinics').doc(editingClinicId).update({ name, days, startTime, endTime, address, mapLink });
     editingClinicId = null;
     toast('تم تعديل العيادة');
   } else {
-    await db.collection('clinics').add({ name, days, startTime, endTime });
+    await db.collection('clinics').add({ name, days, startTime, endTime, address, mapLink });
     toast('تمت إضافة العيادة');
   }
   $('new-clinic-name').value = '';
   $('new-clinic-start').value = '';
   $('new-clinic-end').value = '';
+  $('new-clinic-address').value = '';
+  $('new-clinic-map').value = '';
   renderDaysPicker();
   await loadClinics();
   renderClinicsManager();
@@ -1197,6 +1202,8 @@ function editClinic(id) {
   $('new-clinic-name').value = c.name;
   $('new-clinic-start').value = c.startTime || '';
   $('new-clinic-end').value = c.endTime || '';
+  $('new-clinic-address').value = c.address || '';
+  $('new-clinic-map').value = c.mapLink || '';
   renderDaysPicker();
   (c.days || []).forEach(d => {
     const chip = $('clinic-days').children[d];
@@ -1213,7 +1220,7 @@ function renderClinicsManager() {
     <div class="clinic-item">
       <div>
         <div>${c.name}</div>
-        <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${c.startTime} إلى ${c.endTime || '23:00'}` : ''}</div>
+        <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${fmtTime(c.startTime)} إلى ${fmtTime(c.endTime || '23:00')}` : ''}${c.address ? ` — ${c.address}` : ''}</div>
       </div>
       <div class="clinic-actions">
         <button class="btn-edit" onclick="editClinic('${c.id}')">تعديل</button>
@@ -1228,6 +1235,37 @@ async function deleteClinic(id) {
   await db.collection('clinics').doc(id).delete();
   await loadClinics();
   renderClinicsManager();
+}
+
+// ---------- مواعيد وأماكن العيادات في الصفحة الرئيسية ----------
+function clinicMapUrl(c) {
+  if (c.mapLink) return c.mapLink;
+  const q = encodeURIComponent(`${c.name} ${c.address || ''}`.trim());
+  return `https://www.google.com/maps/search/?api=1&query=${q}`;
+}
+
+function renderClinicsSchedule() {
+  const box = $('clinics-schedule');
+  if (!box) return;
+  if (!clinics.length) { box.innerHTML = ''; return; }
+  const openToday = todayStr();
+  box.innerHTML = `<h3 class="sched-title"><i data-lucide="map-pin"></i> مواعيد وأماكن العيادات</h3>` +
+    clinics.map(c => {
+      const isOpen = clinicOpenOn(c, openToday);
+      const days = (c.days && c.days.length) ? c.days.map(d => DAY_NAMES[d]).join('، ') : 'كل أيام الأسبوع';
+      const hours = c.startTime ? `${fmtTime(c.startTime)} — ${fmtTime(c.endTime || '23:00')}` : 'طوال اليوم';
+      return `<div class="clinic-sched-card${isOpen ? '' : ' closed-today'}">
+        <div class="cs-head">
+          <strong>${c.name}</strong>
+          <span class="cs-badge ${isOpen ? 'open' : 'closed'}">${isOpen ? 'مفتوحة اليوم' : 'مغلقة اليوم'}</span>
+        </div>
+        <div class="cs-row"><i data-lucide="calendar-days"></i><span>${days}</span></div>
+        <div class="cs-row"><i data-lucide="clock"></i><span>${hours}</span></div>
+        ${c.address ? `<div class="cs-row"><i data-lucide="map-pin"></i><span>${c.address}</span></div>` : ''}
+        <a class="cs-map" href="${clinicMapUrl(c)}" target="_blank" rel="noopener"><i data-lucide="navigation"></i> الموقع على الخريطة</a>
+      </div>`;
+    }).join('');
+  icons();
 }
 
 // ---------- إضافة موظف (دكتور فقط) ----------
