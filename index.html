@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=8">
+<link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
 
@@ -44,6 +44,7 @@
       </button>
     </div>
   </div>
+  <div class="clinics-schedule" id="clinics-schedule"></div>
   <div class="patient-footer-note">
     <i data-lucide="shield-check"></i> بياناتك محفوظة وآمنة — جميع الحقوق محفوظة © 2026
   </div>
@@ -334,6 +335,10 @@
             <div class="form-row">
               <div><label>من الساعة</label><input type="time" id="new-clinic-start"></div>
               <div><label>إلى الساعة</label><input type="time" id="new-clinic-end"></div>
+            </div>
+            <div class="form-row">
+              <div><label>عنوان العيادة</label><input type="text" id="new-clinic-address" placeholder="الحي — الشارع — رقم"></div>
+              <div><label>رابط الموقع على الخريطة</label><input type="url" id="new-clinic-map" placeholder="https://maps.google.com/..."></div>
             </div>
             <button class="btn-primary" onclick="addClinic()"><i data-lucide="plus"></i> حفظ العيادة</button>
           </div>
