@@ -314,7 +314,11 @@
             <input type="time" id="set-arrival">
             <label>عدد الحالات لكل 30 دقيقة</label>
             <input type="number" id="set-cases" min="1" max="20">
-            <p class="warn-msg">كل 30 دقيقة تستوعب العدد المحدد من الحالات — موعد كل حجز يُحسب تلقائياً من وقت حضور الدكتور.</p>
+            <div class="form-row" style="margin-top:12px">
+              <div><label>بداية وقت الاستراحة / الصلاة</label><input type="time" id="set-break-start"></div>
+              <div><label>نهاية وقت الاستراحة / الصلاة</label><input type="time" id="set-break-end"></div>
+            </div>
+            <p class="warn-msg">كل 30 دقيقة تستوعب العدد المحدد من الحالات — موعد كل حجز يُحسب تلقائياً من وقت حضور الدكتور، وأي موعد يقع في وقت الاستراحة يُؤجَّل لما بعده (لا يوجد كشف في هذا الوقت).</p>
             <button class="btn-primary" onclick="saveScheduleSettings()"><i data-lucide="save"></i> حفظ المواعيد</button>
           </div>
 
@@ -417,6 +421,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>
