@@ -147,7 +147,16 @@ function slotTime(seq) {
   const [ah, am] = (appSettings.doctorArrival || '10:00').split(':').map(Number);
   const per = parseInt(appSettings.casesPerSlot) || 5;
   const slot = Math.floor((seq - 1) / per);
-  const total = ah * 60 + am + slot * 30;
+  let total = ah * 60 + am + slot * 30;
+  // تخطي وقت الاستراحة / الصلاة — مفيش كشف في الفترة دي
+  if (appSettings.breakStart && appSettings.breakEnd) {
+    const [bsh, bsm] = appSettings.breakStart.split(':').map(Number);
+    const [beh, bem] = appSettings.breakEnd.split(':').map(Number);
+    const bs = bsh * 60 + bsm, be = beh * 60 + bem;
+    if (be > bs && total >= bs) {
+      total = total < be ? be + (total - bs) : total + (be - bs);
+    }
+  }
   return `${pad(Math.floor(total / 60) % 24)}:${pad(total % 60)}`;
 }
 
@@ -183,10 +192,14 @@ async function saveScheduleSettings() {
   appSettings.bookingStart = $('set-book-start').value || '08:00';
   appSettings.doctorArrival = $('set-arrival').value || '10:00';
   appSettings.casesPerSlot = Math.max(1, parseInt($('set-cases').value) || 5);
+  appSettings.breakStart = $('set-break-start').value || '';
+  appSettings.breakEnd = $('set-break-end').value || '';
   await db.collection('settings').doc('app').set({
     bookingStart: appSettings.bookingStart,
     doctorArrival: appSettings.doctorArrival,
-    casesPerSlot: appSettings.casesPerSlot
+    casesPerSlot: appSettings.casesPerSlot,
+    breakStart: appSettings.breakStart,
+    breakEnd: appSettings.breakEnd
   }, { merge: true });
   toast('تم حفظ إعدادات المواعيد');
 }
@@ -416,7 +429,7 @@ $('booking-form').addEventListener('submit', async e => {
   };
 
   try {
-    await db.collection('bookings').doc(`${date}-${visitType}-${seq}`).set(data);
+    await db.collection('bookings').doc(`${date}-b-${seq}`).set(data);
     $('booking-form').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
     $('booking-number').textContent = seq;
@@ -432,20 +445,17 @@ $('booking-form').addEventListener('submit', async e => {
   }
 });
 
-// رقم تسلسلي يومي: كشف = فردي (1,3,5) / استشارة = زوجي (2,4,6)
+// رقم تسلسلي يومي موحد — الحجز بالترتيب سواء كشف أو استشارة (1,2,3,4...)
 async function nextSeq(date, visitType) {
   return db.runTransaction(async tx => {
     const ref = db.collection('counters').doc(date);
     const snap = await tx.get(ref);
     const d = snap.exists ? snap.data() : {};
-    if (visitType === 'كشف') {
-      const n = (d.exam || 0) + 1;
-      tx.set(ref, { date, exam: n, consult: d.consult || 0 }, { merge: true });
-      return n * 2 - 1;
-    }
-    const n = (d.consult || 0) + 1;
-    tx.set(ref, { date, exam: d.exam || 0, consult: n }, { merge: true });
-    return n * 2;
+    // لو العداد القديم (exam/consult) موجود → نكمل من إجمالي الحجوزات عشان منرجعش لورا
+    const base = d.seq || ((d.exam || 0) + (d.consult || 0));
+    const n = base + 1;
+    tx.set(ref, { date, seq: n }, { merge: true });
+    return n;
   });
 }
 
@@ -506,7 +516,7 @@ $('modal-book-form').addEventListener('submit', async e => {
     } else {
       const date = todayStr();
       const seq = await nextSeq(date, data.visitType);
-      await db.collection('bookings').doc(`${date}-${data.visitType}-${seq}`).set({
+      await db.collection('bookings').doc(`${date}-b-${seq}`).set({
         ...data, seq, date, scheduledTime: slotTime(seq),
         status: 'new', paymentStatus: 'unpaid', fee: 0,
         diagnosis: '', treatment: '',
@@ -658,6 +668,8 @@ async function enterDashboard() {
   $('set-book-start').value = appSettings.bookingStart || '08:00';
   $('set-arrival').value = appSettings.doctorArrival || '10:00';
   $('set-cases').value = appSettings.casesPerSlot || 5;
+  $('set-break-start').value = appSettings.breakStart || '';
+  $('set-break-end').value = appSettings.breakEnd || '';
 
   if (isDoctor) {
     renderClinicsManager();
