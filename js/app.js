@@ -1389,39 +1389,46 @@ async function loadStats() {
   } catch (e) { console.error(e); }
 }
 
+let charts = {};
 function renderCharts(todays, all) {
-  // رسم بياني أسبوعي بأعمدة CSS خفيفة (بدون مكتبات)
+  if (!window.Chart) return;
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
     const ds = d.toISOString().slice(0, 10);
     days.push({ label: DAY_NAMES[d.getDay()], count: all.filter(b => b.date === ds).length });
   }
-  const max = Math.max(1, ...days.map(d => d.count));
-  const weekBox = $('chart-week');
-  if (weekBox) weekBox.innerHTML = days.map(d => `
-    <div class="mb-col">
-      <span class="mb-val">${d.count || ''}</span>
-      <div class="mb-bar" style="height:${Math.max(4, Math.round(d.count / max * 100))}%"></div>
-      <span class="mb-label">${d.label}</span>
-    </div>`).join('');
+  if (charts.week) charts.week.destroy();
+  charts.week = new Chart($('chart-week'), {
+    type: 'bar',
+    data: {
+      labels: days.map(d => d.label),
+      datasets: [{
+        label: 'الحجوزات', data: days.map(d => d.count),
+        backgroundColor: 'rgba(14,159,138,.75)', borderRadius: 8, maxBarThickness: 42
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+    }
+  });
 
-  // دونات أنواع الكشف بـ conic-gradient
   const types = { 'كشف': 0, 'استشارة': 0 };
   todays.forEach(b => { if (types[b.visitType] !== undefined) types[b.visitType]++; });
-  const total = types['كشف'] + types['استشارة'];
-  const pct = total ? (types['كشف'] / total * 100) : 0;
-  const typesBox = $('chart-types');
-  if (typesBox) typesBox.innerHTML = `
-    <div class="md-wrap">
-      <div class="md-ring" style="background:conic-gradient(var(--teal) 0 ${pct}%, var(--navy-3) ${pct}% 100%)">
-        <div class="md-hole"><strong>${total}</strong><span>إجمالي</span></div>
-      </div>
-      <div class="md-legend">
-        <span><i style="background:var(--teal)"></i> كشف: ${types['كشف']}</span>
-        <span><i style="background:var(--navy-3)"></i> استشارة: ${types['استشارة']}</span>
-      </div>
-    </div>`;
+  if (charts.types) charts.types.destroy();
+  charts.types = new Chart($('chart-types'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(types),
+      datasets: [{
+        data: Object.values(types),
+        backgroundColor: ['#0e9f8a', '#1e4a75'],
+        borderWidth: 0
+      }]
+    },
+    options: { plugins: { legend: { position: 'bottom' } }, cutout: '62%' }
+  });
 }
 
 // ---------- تشغيل ----------
