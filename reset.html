@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مسح البيانات — عيادات د. عبد الرحمن وهبة</title>
+<style>
+  body { font-family: 'Cairo', Tahoma, sans-serif; background: #f2f6fa; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+  .card { background: #fff; border-radius: 16px; box-shadow: 0 6px 20px rgba(15,42,67,.08); padding: 32px; max-width: 420px; width: calc(100% - 32px); text-align: center; }
+  h1 { color: #0f2a43; font-size: 20px; margin-bottom: 8px; }
+  p { color: #64748b; font-size: 14px; line-height: 1.7; }
+  button { background: linear-gradient(135deg,#1e4a75,#0f2a43); color: #fff; border: none; border-radius: 10px; padding: 14px 28px; font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer; margin-top: 16px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #log { margin-top: 16px; font-size: 13.5px; color: #0f2a43; font-weight: 600; white-space: pre-wrap; text-align: right; }
+  .ok { color: #16a34a; } .err { color: #dc2626; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🗑️ مسح كل الحجوزات</h1>
+  <p>هيتم حذف <b>كل</b> بيانات الحجوزات (اليوم + الأرشيف) وعدادات الأرقام — والتطبيق هيبدأ من جديد.<br>
+  <b>الإعدادات والعيادات والحسابات هتفضل محفوظة.</b></p>
+  <button id="wipe" onclick="wipeAll()">تأكيد المسح النهائي</button>
+  <div id="log"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script>
+const app = firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const log = m => { $('log').innerHTML += m + '\n'; };
+const $ = id => document.getElementById(id);
+
+async function wipeAll() {
+  const btn = $('wipe');
+  btn.disabled = true;
+  try {
+    // 1) حذف كل الحجوزات
+    let snap = await db.collection('bookings').get();
+    log(`وجدت ${snap.size} حجز — جاري الحذف...`);
+    // نقسم على دفعات 400 للأمان (حد Firestore batch = 500)
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const b = db.batch();
+      snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+      await b.commit();
+    }
+    log(`✅ تم حذف ${snap.size} حجز`);
+
+    // 2) مسح عدادات الأرقام (الترقيم يبدأ من جديد)
+    snap = await db.collection('counters').get();
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const b = db.batch();
+      snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+      await b.commit();
+    }
+    log(`✅ تم مسح ${snap.size} عداد — الترقيم بدأ من جديد`);
+
+    log('\n🎉 تم المسح بنجاح — التطبيق جاهز كبداية جديدة');
+    btn.textContent = 'تم المسح ✅';
+  } catch (e) {
+    log('\n❌ حصل خطأ: ' + e.message);
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
