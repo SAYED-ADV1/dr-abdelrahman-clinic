@@ -9,8 +9,10 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2a43'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white'>✚</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link rel="preconnect" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://unpkg.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 
@@ -215,11 +217,11 @@
           <div class="charts-grid">
             <div class="chart-card">
               <h3><i data-lucide="bar-chart-3"></i> الحجوزات — آخر 7 أيام</h3>
-              <canvas id="chart-week"></canvas>
+              <div id="chart-week" class="mini-bars"></div>
             </div>
             <div class="chart-card">
               <h3><i data-lucide="pie-chart"></i> أنواع الكشف اليوم</h3>
-              <canvas id="chart-types"></canvas>
+              <div id="chart-types" class="mini-donut-wrap"></div>
             </div>
           </div>
           <div class="shortcuts">
@@ -419,8 +421,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=10"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>
