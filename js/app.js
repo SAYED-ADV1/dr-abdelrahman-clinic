@@ -472,7 +472,7 @@ async function openBookingModal(b) {
   $('m-years').value = isEdit ? (b.ageYears || 0) : '';
   $('m-months').value = isEdit ? (b.ageMonths || 0) : '';
   $('m-type').value = isEdit ? b.visitType : 'كشف';
-  $('m-type').disabled = isEdit; // نوع الكشف مرتبط برقم الحجز (فردي/زوجي) — لا يتغير بعد الحجز
+  $('m-type').disabled = false; // نوع الكشف قابل للتعديل — الترقيم موحد ومش مرتبط بالنوع
   const sel = $('m-clinic');
   sel.innerHTML = '<option value="">اختر العيادة</option>';
   clinics.forEach(c => {
