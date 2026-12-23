@@ -24,7 +24,7 @@ let listeningField = null;
 let appSettings = {
   appName: DEFAULT_APP_NAME, logo: '', slogan: '',
   bookingStart: '08:00', doctorArrival: '10:00',
-  casesPerSlot: 5, staffTabs: ['today', 'settings']
+  casesPerSlot: 5, staffTabs: ['today', 'settings'], bookingHaltDate: ''
 };
 
 // ---------- أدوات ----------
@@ -65,9 +65,35 @@ function showView(name) {
   window.scrollTo(0, 0);
   if (name === 'book') { loadClinicsForBooking().then(checkClinicDay); }
   if (name === 'home') { loadClinics().then(renderClinicsSchedule).catch(() => {}); }
+  if (name === 'book') updateHaltUI();
   icons();
 }
 function goHome() { showView('home'); }
+
+// ---------- إيقاف / إعادة فتح الحجز لهذا اليوم (للطاقم فقط) ----------
+function updateHaltUI() {
+  const row = $('halt-row');
+  if (!row) return;
+  row.classList.toggle('hidden', !currentUser);
+  const stopped = appSettings.bookingHaltDate === todayStr();
+  const btn = $('halt-btn');
+  btn.textContent = stopped ? '✅ إعادة فتح الحجز' : '⛔ إيقاف الحجز لهذا اليوم';
+  btn.className = stopped ? 'btn-primary' : 'btn-danger';
+  $('halt-status').textContent = stopped ? '⛔ الحجز متوقف اليوم — المرضى لن يستطيعوا الحجز' : '';
+}
+async function toggleBookingHalt() {
+  const today = todayStr();
+  const stopping = appSettings.bookingHaltDate !== today;
+  if (!confirm(stopping
+    ? 'إيقاف الحجز لهذا اليوم؟ لن يستطيع المرضى عمل حجوزات جديدة'
+    : 'إعادة فتح الحجز لهذا اليوم؟')) return;
+  appSettings.bookingHaltDate = stopping ? today : '';
+  try {
+    await db.collection('settings').doc('app').set({ bookingHaltDate: appSettings.bookingHaltDate }, { merge: true });
+    updateHaltUI();
+    toast(stopping ? 'تم إيقاف الحجز لهذا اليوم' : 'تم إعادة فتح الحجز');
+  } catch (err) { toast('خطأ: ' + err.message); }
+}
 
 function toggleSidebar(open) {
   const sb = $('sidebar'), ov = $('sidebar-overlay');
@@ -389,8 +415,9 @@ $('booking-form').addEventListener('submit', async e => {
   const ageMonths = parseInt($('b-months').value);
   if (isNaN(ageYears) || isNaN(ageMonths)) { toast('اكتب عمر المريض (سنوات وشهور)'); return; }
 
-  // رقم حجز يومي: الكشف أرقام فردية (1,3,5) والاستشارة زوجية (2,4,6)
+  // رقم حجز يومي موحد — الحجز بالترتيب سواء كشف أو استشارة
   const date = todayStr();
+  if (appSettings.bookingHaltDate === date) { toast('⛔ الحجز متوقف اليوم'); return; }
 
   // منع تكرار الحجز — بس لو الاسم ورقم الهاتف الاتنين متطابقين
   try {
@@ -506,6 +533,9 @@ $('modal-book-form').addEventListener('submit', async e => {
   e.preventDefault();
   if (modalBusy) return;
   modalBusy = true;
+  const saveBtn = $('modal-save-btn');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.style.opacity = '.6'; }
+  let savedBooking = null;
   try {
   const id = $('m-id').value;
   const clinic = clinics.find(c => c.id === $('m-clinic').value);
@@ -526,6 +556,7 @@ $('modal-book-form').addEventListener('submit', async e => {
       const old = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
       if (old) data.scheduledTime = old.seq ? slotTime(old.seq) : null;
       await db.collection('bookings').doc(id).update(data);
+      savedBooking = { ...(old || {}), ...data, id };
       toast('تم تعديل الحجز');
     } else {
       const date = todayStr();
@@ -537,33 +568,48 @@ $('modal-book-form').addEventListener('submit', async e => {
       });
       if (dup) { toast('تم الحجز من قبل بنفس الاسم ورقم الهاتف'); return; }
       if (data.visitType === 'مستعجل') {
-        await db.collection('bookings').doc(`${date}-urgent-${Date.now()}`).set({
-          ...data, seq: null, date, scheduledTime: null, urgent: true,
-          status: 'new', paymentStatus: 'unpaid', fee: 0,
-          diagnosis: '', treatment: '',
-          createdAt: FieldValue.serverTimestamp()
+        const docId = `${date}-urgent-${Date.now()}`;
+        savedBooking = { ...data, id: docId, seq: null, date, scheduledTime: null, urgent: true,
+          status: 'new', paymentStatus: 'unpaid', fee: 0, diagnosis: '', treatment: '' };
+        await db.collection('bookings').doc(docId).set({
+          ...savedBooking, createdAt: FieldValue.serverTimestamp()
         });
         toast('تم تسجيل حجز مستعجل — اتصل بالمريض لترتيب الموعد');
       } else {
         const seq = await nextSeq(date, data.visitType);
-        await db.collection('bookings').doc(`${date}-b-${seq}`).set({
-          ...data, seq, date, scheduledTime: slotTime(seq),
-          urgent: false,
-          status: 'new', paymentStatus: 'unpaid', fee: 0,
-          diagnosis: '', treatment: '',
-          createdAt: FieldValue.serverTimestamp()
+        const sched = slotTime(seq);
+        const docId = `${date}-b-${seq}`;
+        savedBooking = { ...data, id: docId, seq, date, scheduledTime: sched,
+          urgent: false, status: 'new', paymentStatus: 'unpaid', fee: 0,
+          diagnosis: '', treatment: '' };
+        await db.collection('bookings').doc(docId).set({
+          ...savedBooking, createdAt: FieldValue.serverTimestamp()
         });
         toast(`تم الحجز — رقم الحجز ${seq}`);
       }
     }
     closeBookingModal();
+    if (savedBooking) showBookingPreview(savedBooking);
     await loadTodayData();
     loadStats();
   } catch (err) {
     toast('خطأ: ' + err.message);
   }
-  } finally { modalBusy = false; }
+  } finally {
+    modalBusy = false;
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.style.opacity = ''; }
+  }
 });
+
+// ---------- معاينة بيانات الحجز (نفس شكل عرض المريض) ----------
+function showBookingPreview(b) {
+  const el = $('preview-content');
+  if (!el) return;
+  el.innerHTML = bookingCardHTML(b, false);
+  $('preview-modal').classList.remove('hidden');
+  icons();
+}
+function closePreview() { $('preview-modal').classList.add('hidden'); }
 
 function resetBooking() {
   $('booking-form').reset();
@@ -1516,6 +1562,15 @@ function renderCharts(todays, all) {
 }
 
 // ---------- تشغيل ----------
+// تحديث تلقائي كل 15 دقيقة — تظهر الحجوزات الجديدة في لوحة التحكم بدون ريفرش
+setInterval(() => {
+  const active = document.querySelector('.view.active');
+  if (currentUser && active && active.id === 'view-dashboard') {
+    loadTodayData();
+    loadStats();
+  }
+}, 15 * 60 * 1000);
+
 boot();
 
 if ('serviceWorker' in navigator) {
