@@ -405,12 +405,19 @@ $('booking-form').addEventListener('submit', async e => {
     if (dup) { toast('تم الحجز من قبل بنفس الاسم ورقم الهاتف'); return; }
   } catch (err) { /* تجاهل وكمّل */ }
 
-  let seq;
-  try {
-    seq = await nextSeq(date, visitType);
-  } catch (err) {
-    toast('خطأ في توليد رقم الحجز: ' + err.message);
-    return;
+  const isUrgent = visitType === 'مستعجل';
+  let seq = null, docId, schedTime = null;
+  if (isUrgent) {
+    docId = `${date}-urgent-${Date.now()}`; // مستعجل: بدون رقم حجز وبدون موعد
+  } else {
+    try {
+      seq = await nextSeq(date, visitType);
+    } catch (err) {
+      toast('خطأ في توليد رقم الحجز: ' + err.message);
+      return;
+    }
+    docId = `${date}-b-${seq}`;
+    schedTime = slotTime(seq);
   }
 
   const data = {
@@ -420,7 +427,8 @@ $('booking-form').addEventListener('submit', async e => {
     ageYears,
     ageMonths,
     visitType,
-    scheduledTime: slotTime(seq),
+    scheduledTime: schedTime,
+    urgent: isUrgent,
     clinicId: clinic.id,
     clinicName: clinic.name,
     date,
@@ -433,11 +441,13 @@ $('booking-form').addEventListener('submit', async e => {
   };
 
   try {
-    await db.collection('bookings').doc(`${date}-b-${seq}`).set(data);
+    await db.collection('bookings').doc(docId).set(data);
     $('booking-form').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
-    $('booking-number').textContent = seq;
-    $('booking-time').textContent = `موعد الكشف: ${fmtTime(slotTime(seq))}`;
+    $('booking-number').textContent = isUrgent ? 'حجز مستعجل' : seq;
+    $('booking-time').textContent = isUrgent
+      ? 'اتصل بالعيادة لترتيب الموعد'
+      : `موعد الكشف: ${fmtTime(schedTime)}`;
     window.scrollTo(0, 0);
     icons();
   } catch (err) {
@@ -468,7 +478,7 @@ async function openBookingModal(b) {
   if (!clinics.length) await loadClinics();
   const isEdit = !!b;
   $('modal-title').innerHTML = isEdit
-    ? `<i data-lucide="pencil"></i> تعديل الحجز #${b.seq}`
+    ? `<i data-lucide="pencil"></i> تعديل الحجز ${b.seq ? '#' + b.seq : '🚨 مستعجل'}`
     : `<i data-lucide="calendar-plus"></i> حجز موعد جديد`;
   $('m-id').value = isEdit ? b.id : '';
   $('m-name').value = isEdit ? b.patientName : '';
@@ -514,7 +524,7 @@ $('modal-book-form').addEventListener('submit', async e => {
   try {
     if (id) {
       const old = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
-      if (old) data.scheduledTime = slotTime(old.seq);
+      if (old) data.scheduledTime = old.seq ? slotTime(old.seq) : null;
       await db.collection('bookings').doc(id).update(data);
       toast('تم تعديل الحجز');
     } else {
@@ -526,14 +536,25 @@ $('modal-book-form').addEventListener('submit', async e => {
         return cleanPhone(x.phone) === data.phone && x.patientName === data.patientName;
       });
       if (dup) { toast('تم الحجز من قبل بنفس الاسم ورقم الهاتف'); return; }
-      const seq = await nextSeq(date, data.visitType);
-      await db.collection('bookings').doc(`${date}-b-${seq}`).set({
-        ...data, seq, date, scheduledTime: slotTime(seq),
-        status: 'new', paymentStatus: 'unpaid', fee: 0,
-        diagnosis: '', treatment: '',
-        createdAt: FieldValue.serverTimestamp()
-      });
-      toast(`تم الحجز — رقم الحجز ${seq}`);
+      if (data.visitType === 'مستعجل') {
+        await db.collection('bookings').doc(`${date}-urgent-${Date.now()}`).set({
+          ...data, seq: null, date, scheduledTime: null, urgent: true,
+          status: 'new', paymentStatus: 'unpaid', fee: 0,
+          diagnosis: '', treatment: '',
+          createdAt: FieldValue.serverTimestamp()
+        });
+        toast('تم تسجيل حجز مستعجل — اتصل بالمريض لترتيب الموعد');
+      } else {
+        const seq = await nextSeq(date, data.visitType);
+        await db.collection('bookings').doc(`${date}-b-${seq}`).set({
+          ...data, seq, date, scheduledTime: slotTime(seq),
+          urgent: false,
+          status: 'new', paymentStatus: 'unpaid', fee: 0,
+          diagnosis: '', treatment: '',
+          createdAt: FieldValue.serverTimestamp()
+        });
+        toast(`تم الحجز — رقم الحجز ${seq}`);
+      }
     }
     closeBookingModal();
     await loadTodayData();
@@ -572,7 +593,7 @@ async function searchBookings(q) {
 
 function bookingCardHTML(b, showDate = true) {
   return `
-    <div class="info-row"><span class="label">رقم الحجز</span><span>#${b.seq}</span></div>
+    <div class="info-row"><span class="label">رقم الحجز</span><span>${b.seq ? '#' + b.seq : 'حجز مستعجل 🚨'}</span></div>
     <div class="info-row"><span class="label">اسم المريض</span><span>${b.patientName}</span></div>
     <div class="info-row"><span class="label">رقم الهاتف</span><span>${b.phone}</span></div>
     <div class="info-row"><span class="label">العمر</span><span>${ageLabel(b)}</span></div>
@@ -580,7 +601,8 @@ function bookingCardHTML(b, showDate = true) {
     ${b.scheduledTime ? `<div class="info-row"><span class="label">موعد الكشف</span><span><span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span></span></div>` : ''}
     <div class="info-row"><span class="label">العيادة</span><span>${b.clinicName}</span></div>
     ${showDate ? `<div class="info-row"><span class="label">التاريخ</span><span>${b.date}</span></div>` : ''}
-    <div class="info-row"><span class="label">حالة الحجز</span><span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></div>`;
+    <div class="info-row"><span class="label">حالة الحجز</span><span class="status-badge ${statusClass(b.status)}">${statusLabel(b.status)}</span></div>
+    ${b.urgent ? '<div class="info-row"><span class="label">تنبيه</span><span style="color:var(--danger);font-weight:800">اتصل بالعيادة لترتيب الموعد</span></div>' : ''}`;
 }
 
 $('inquiry-form').addEventListener('submit', async e => {
@@ -602,15 +624,15 @@ $('inquiry-form').addEventListener('submit', async e => {
         const todays = snap.docs.map(d => d.data());
         results.forEach(b => {
           if (b.date !== todayStr()) return;
-          posMap[b.id] = todays.filter(x =>
-            x.seq < b.seq && !['done', 'cancelled'].includes(x.status)).length;
+          posMap[b.id] = b.seq ? todays.filter(x =>
+            x.seq < b.seq && !['done', 'cancelled'].includes(x.status)).length : null;
         });
       }
       result.innerHTML = results.map(b => `
         <div style="border-top:2px solid var(--border);padding-top:12px;margin-top:12px">
-          <h3 style="color:var(--navy);margin-bottom:8px">حجز #${b.seq} — ${b.date}</h3>
+          <h3 style="color:var(--navy);margin-bottom:8px">حجز ${b.seq ? '#' + b.seq : '🚨 مستعجل'} — ${b.date}</h3>
           ${bookingCardHTML(b)}
-          ${b.date === todayStr() ? `<div class="info-row"><span class="label">الدور في العيادة</span><span style="color:var(--teal);font-weight:800">${posMap[b.id] === 0 ? 'دورك الآن' : `متبقي أمامك ${posMap[b.id]} حجز`}</span></div>` : ''}
+          ${b.date === todayStr() && posMap[b.id] !== null ? `<div class="info-row"><span class="label">الدور في العيادة</span><span style="color:var(--teal);font-weight:800">${posMap[b.id] === 0 ? 'دورك الآن' : `متبقي أمامك ${posMap[b.id]} حجز`}</span></div>` : ''}
         </div>`).join('');
     }
     result.classList.remove('hidden');
@@ -765,7 +787,7 @@ function renderUpcoming() {
     <div class="booking-card${b.status === 'done' ? ' done' : ''}">
       ${alertBanner(b)}
       <div class="b-head">
-        <span class="b-name">#${b.seq} — ${b.patientName}</span>
+        <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
         <span style="display:flex;align-items:center;gap:8px">
           <span class="b-num">${b.date}</span>
           <button class="btn-edit" onclick="openBookingModal(upcomingBookings.find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>
@@ -786,7 +808,7 @@ function renderUpcoming() {
 async function addStaffNote(id) {
   const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
   if (!b) return;
-  const n = prompt(`ملاحظة للطاقم عن ${b.patientName} (#${b.seq}):`, b.note || '');
+  const n = prompt(`ملاحظة للطاقم عن ${b.patientName} (${b.seq ? '#' + b.seq : '🚨 مستعجل'}):`, b.note || '');
   if (n === null) return;
   try {
     await db.collection('bookings').doc(id).update({
@@ -814,7 +836,7 @@ function toggleNotes() {
   if (willOpen) {
     const notes = todayBookings.filter(b => b.note);
     p.innerHTML = notes.length
-      ? notes.map(b => `<div class="note-item"><strong>#${b.seq} — ${b.patientName}</strong><p>${b.note}</p><small>by ${b.noteBy || ''}</small></div>`).join('')
+      ? notes.map(b => `<div class="note-item"><strong>${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</strong><p>${b.note}</p><small>by ${b.noteBy || ''}</small></div>`).join('')
       : '<div class="note-item"><p>لا توجد ملاحظات</p></div>';
     localStorage.setItem('notes_seen_' + currentUser.id, String(Date.now()));
     $('bell-dot').classList.add('hidden');
@@ -827,7 +849,7 @@ function dashCardHTML(b, locked) {
     <div class="booking-card${b.status === 'done' ? ' done' : ''}" data-id="${b.id}">
       ${alertBanner(b)}
       <div class="b-head">
-        <span class="b-name">#${b.seq} — ${b.patientName}</span>
+        <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
         <span style="display:flex;align-items:center;gap:8px">
           <span class="b-num">${b.date}</span>
           ${!locked ? `<button class="btn-edit" onclick="openBookingModal([...todayBookings,...upcomingBookings].find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>` : ''}
@@ -932,7 +954,7 @@ function renderToday() {
   }
   list.innerHTML = rows.map(b => `
     <div class="today-row${b.status === 'done' ? ' done' : ''}" onclick="viewBooking('${b.id}')">
-      <span class="tr-num">#${b.seq}</span>
+      <span class="tr-num${b.seq ? '' : ' urgent'}">${b.seq ? '#' + b.seq : '🚨'}</span>
       <div class="tr-info">
         <strong>${b.patientName}</strong>
         <span>${b.phone} — ${b.clinicName} — ${b.visitType}</span>
@@ -948,7 +970,7 @@ async function deleteBooking(id) {
   if (!currentUser || currentUser.role !== 'doctor') { toast('الحذف متاح للدكتور فقط'); return; }
   const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
   if (!b) return;
-  if (!confirm(`حذف حجز #${b.seq} — ${b.patientName}؟`)) return;
+  if (!confirm(`حذف حجز ${b.seq ? '#' + b.seq : '🚨 مستعجل'} — ${b.patientName}؟`)) return;
   try {
     await db.collection('bookings').doc(id).delete();
     toast('تم حذف الحجز');
@@ -1107,7 +1129,7 @@ async function searchArchive() {
   list.innerHTML = results.map(b => `
     <div class="booking-card">
       <div class="b-head">
-        <span class="b-name">#${b.seq} — ${b.patientName}</span>
+        <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
         <span class="b-num">${b.date}</span>
       </div>
       <div class="b-info">
@@ -1476,7 +1498,7 @@ function renderCharts(todays, all) {
     }
   });
 
-  const types = { 'كشف': 0, 'استشارة': 0 };
+  const types = { 'كشف': 0, 'استشارة': 0, 'مستعجل': 0 };
   todays.forEach(b => { if (types[b.visitType] !== undefined) types[b.visitType]++; });
   if (charts.types) charts.types.destroy();
   charts.types = new Chart($('chart-types'), {
@@ -1485,7 +1507,7 @@ function renderCharts(todays, all) {
       labels: Object.keys(types),
       datasets: [{
         data: Object.values(types),
-        backgroundColor: ['#0e9f8a', '#1e4a75'],
+        backgroundColor: ['#0e9f8a', '#1e4a75', '#dc2626'],
         borderWidth: 0
       }]
     },
