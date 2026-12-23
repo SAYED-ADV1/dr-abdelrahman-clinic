@@ -265,8 +265,11 @@ input, select, textarea { font-family: var(--font); }
 .status-done { background: #ede9fe; color: #6d28d9; }
 
 /* تمييز الحجوزات اللي اتكشف فيها المريض */
-.today-row.done { border-color: #86efac; background: #f0fdf4; }
-.booking-card.done { border: 1.5px solid #86efac; background: linear-gradient(180deg, #f0fdf4 0%, #fff 55%); }
+.today-row.done { border-color: #22c55e; background: #dcfce7; }
+.booking-card.done { border: 1.5px solid #22c55e; background: linear-gradient(180deg, #dcfce7 0%, #fff 55%); }
+.today-row.urgent { border-color: #f26c6e; background: #fef0f0; }
+.today-row.urgent .tr-num { background: #f26c6e; }
+.booking-card.urgent-card { border: 1.5px solid #f26c6e; background: linear-gradient(180deg, #fef0f0 0%, #fff 55%); }
 
 /* بانر تنبيه حالة المريض */
 .patient-alert {
