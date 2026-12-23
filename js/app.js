@@ -30,6 +30,7 @@ let appSettings = {
 // ---------- أدوات ----------
 const $ = id => document.getElementById(id);
 const todayStr = () => new Date().toISOString().slice(0, 10);
+const daysAgoStr = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
 const pad = n => String(n).padStart(2, '0');
 // تليفون: أرقام فقط — حد أقصى 11 رقم (مفيش فواصل حتى لو الكتابة صوتية)
 const cleanPhone = v => (v || '').replace(/\D/g, '').slice(0, 11);
@@ -591,7 +592,7 @@ $('modal-book-form').addEventListener('submit', async e => {
       }
     }
     closeBookingModal();
-    if (savedBooking) showBookingPreview(savedBooking);
+    try { if (savedBooking) showBookingPreview(savedBooking); } catch (e) { console.error(e); }
     await loadTodayData();
     loadStats();
   } catch (err) {
@@ -1162,6 +1163,7 @@ async function searchArchive() {
 
   let q = db.collection('bookings');
   if (date) q = q.where('date', '==', date);
+  else q = q.where('date', '>=', daysAgoStr(90));
   const snap = await q.get();
   let results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
@@ -1206,7 +1208,7 @@ function clearArchive() {
 
 // ---------- المرضى ----------
 async function loadPatients() {
-  const snap = await db.collection('bookings').get();
+  const snap = await db.collection('bookings').where('date', '>=', daysAgoStr(365)).get();
   const map = {};
   snap.docs.forEach(d => {
     const b = d.data();
@@ -1486,7 +1488,7 @@ async function loadStats() {
   try {
     const [todaySnap, allSnap] = await Promise.all([
       db.collection('bookings').where('date', '==', todayStr()).get(),
-      db.collection('bookings').get()
+      db.collection('bookings').where('date', '>=', daysAgoStr(180)).get()
     ]);
     const t = todayStr();
     const todays = todaySnap.docs.map(d => d.data());
