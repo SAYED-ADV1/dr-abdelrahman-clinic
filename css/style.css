@@ -162,7 +162,7 @@ input, select, textarea { font-family: var(--font); }
 @media (max-width: 560px) { .form-row { grid-template-columns: 1fr; } }
 
 /* نوع الكشف - بطاقات اختيار */
-.type-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 4px; }
+.type-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 4px; }
 .type-card {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 16px 10px; border: 2px solid var(--border); border-radius: var(--radius-sm);
@@ -171,6 +171,9 @@ input, select, textarea { font-family: var(--font); }
 }
 .type-card .lucide { width: 24px; height: 24px; }
 .type-card.selected { border-color: var(--teal); background: var(--teal-soft); color: var(--navy); }
+.type-card.urgent.selected { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+@media (max-width: 560px) { .type-cards { grid-template-columns: 1fr; } }
+.tr-num.urgent { background: linear-gradient(135deg, #dc2626, #b91c1c); }
 
 .input-mic { display: flex; gap: 8px; }
 .input-mic input { flex: 1; }
