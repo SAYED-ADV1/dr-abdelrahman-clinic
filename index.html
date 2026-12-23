@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://www.gstatic.com">
 <link rel="preconnect" href="https://unpkg.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=12">
+<link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
 
@@ -247,7 +247,9 @@
               <input type="text" id="today-search" placeholder="ابحث بالاسم أو الهاتف أو رقم الحجز" oninput="renderToday()">
             </div>
             <button class="btn-primary" onclick="openBookingModal()"><i data-lucide="plus"></i> حجز جديد</button>
+            <button type="button" id="halt-btn-dash" class="btn-danger" onclick="toggleBookingHalt()" style="white-space:nowrap"></button>
           </div>
+          <p id="halt-status-dash" class="warn-msg" style="margin:0 0 10px"></p>
           <div id="today-list" class="booking-list"></div>
           <div id="upcoming-list"></div>
         </div>
@@ -442,6 +444,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=16"></script>
+<script src="js/app.js?v=17"></script>
 </body>
 </html>
