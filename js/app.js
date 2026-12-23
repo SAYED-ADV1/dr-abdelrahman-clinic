@@ -1570,9 +1570,9 @@ function renderCharts(todays, all) {
 // تحديث تلقائي كل 15 دقيقة — تظهر الحجوزات الجديدة في لوحة التحكم بدون ريفرش
 setInterval(() => {
   const active = document.querySelector('.view.active');
-  if (currentUser && active && active.id === 'view-dashboard') {
+  if (currentUser && document.visibilityState === 'visible' &&
+      active && active.id === 'view-dashboard' && currentTab === 'today') {
     loadTodayData();
-    loadStats();
   }
 }, 15 * 60 * 1000);
 
