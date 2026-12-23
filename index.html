@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://www.gstatic.com">
 <link rel="preconnect" href="https://unpkg.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=13">
+<link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
 
@@ -101,7 +101,7 @@
     </div>
     <button type="submit" class="btn-primary lg" id="book-submit"><i data-lucide="check-circle-2"></i> تأكيد الحجز</button>
     <div id="halt-row" class="hidden" style="margin-top:14px;text-align:center">
-      <button type="button" id="halt-btn" class="btn-danger" onclick="toggleBookingHalt()" style="width:100%"></button>
+      <button type="button" id="halt-btn" class="btn-danger halt-btn" onclick="toggleBookingHalt()"></button>
       <p id="halt-status" class="warn-msg" style="margin-top:8px"></p>
     </div>
   </form>
@@ -247,7 +247,7 @@
               <input type="text" id="today-search" placeholder="ابحث بالاسم أو الهاتف أو رقم الحجز" oninput="renderToday()">
             </div>
             <button class="btn-primary" onclick="openBookingModal()"><i data-lucide="plus"></i> حجز جديد</button>
-            <button type="button" id="halt-btn-dash" class="btn-danger" onclick="toggleBookingHalt()" style="white-space:nowrap"></button>
+            <button type="button" id="halt-btn-dash" class="btn-danger halt-btn" onclick="toggleBookingHalt()"></button>
           </div>
           <p id="halt-status-dash" class="warn-msg" style="margin:0 0 10px"></p>
           <div id="today-list" class="booking-list"></div>
@@ -444,6 +444,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>
