@@ -100,6 +100,10 @@
       <p id="clinic-day-warn" class="warn-msg hidden"></p>
     </div>
     <button type="submit" class="btn-primary lg" id="book-submit"><i data-lucide="check-circle-2"></i> تأكيد الحجز</button>
+    <div id="halt-row" class="hidden" style="margin-top:14px;text-align:center">
+      <button type="button" id="halt-btn" class="btn-danger" onclick="toggleBookingHalt()" style="width:100%"></button>
+      <p id="halt-status" class="warn-msg" style="margin-top:8px"></p>
+    </div>
   </form>
 
   <div id="booking-success" class="success-card hidden">
@@ -381,6 +385,17 @@
   </div>
 </div>
 
+<!-- نافذة معاينة بيانات الحجز بعد الحفظ -->
+<div id="preview-modal" class="modal hidden">
+  <div class="modal-card" style="max-width:480px">
+    <h3><i data-lucide="check-circle-2"></i> تم حفظ الحجز</h3>
+    <div id="preview-content"></div>
+    <div class="row-btns" style="margin-top:16px">
+      <button class="btn-secondary" onclick="closePreview()">إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <!-- نافذة حجز / تعديل موعد (للطاقم الطبي) -->
 <div id="booking-modal" class="modal hidden">
   <div class="modal-card">
@@ -406,7 +421,7 @@
       <select id="m-clinic" required></select>
       <div class="row-btns" style="margin-top:18px">
         <button type="button" class="btn-secondary" onclick="closeBookingModal()">إلغاء</button>
-        <button type="submit" class="btn-primary">حفظ</button>
+        <button type="submit" class="btn-primary" id="modal-save-btn">حفظ</button>
       </div>
     </form>
   </div>
@@ -427,6 +442,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=15"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>
