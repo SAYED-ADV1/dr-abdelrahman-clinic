@@ -14,6 +14,7 @@ const OLD_DOCTOR_LOGIN = '01148473470';
 
 let currentUser = null;
 let clinics = [];
+let patientAlerts = {}; // phone → آخر تنبيه حالة مريض من الدكتور
 let todayBookings = [];
 let allPatients = [];
 let currentShift = null;
@@ -30,6 +31,8 @@ let appSettings = {
 const $ = id => document.getElementById(id);
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const pad = n => String(n).padStart(2, '0');
+// تليفون: أرقام فقط — حد أقصى 11 رقم (مفيش فواصل حتى لو الكتابة صوتية)
+const cleanPhone = v => (v || '').replace(/\D/g, '').slice(0, 11);
 
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -389,14 +392,15 @@ $('booking-form').addEventListener('submit', async e => {
   // رقم حجز يومي: الكشف أرقام فردية (1,3,5) والاستشارة زوجية (2,4,6)
   const date = todayStr();
 
-  // منع تكرار الحجز بنفس الاسم ورقم الهاتف في نفس اليوم
+  // منع تكرار الحجز — بس لو الاسم ورقم الهاتف الاتنين متطابقين
   try {
     const name = $('b-name').value.trim();
-    const phone = $('b-phone').value.trim();
+    const phone = cleanPhone($('b-phone').value);
+    $('b-phone').value = phone;
     const daySnap = await db.collection('bookings').where('date', '==', date).get();
     const dup = daySnap.docs.some(d => {
       const x = d.data();
-      return x.phone === phone && x.patientName === name;
+      return cleanPhone(x.phone) === phone && x.patientName === name;
     });
     if (dup) { toast('تم الحجز من قبل بنفس الاسم ورقم الهاتف'); return; }
   } catch (err) { /* تجاهل وكمّل */ }
@@ -412,7 +416,7 @@ $('booking-form').addEventListener('submit', async e => {
   const data = {
     seq,
     patientName: $('b-name').value.trim(),
-    phone: $('b-phone').value.trim(),
+    phone: cleanPhone($('b-phone').value),
     ageYears,
     ageMonths,
     visitType,
@@ -498,7 +502,7 @@ $('modal-book-form').addEventListener('submit', async e => {
   if (!clinic) { toast('اختر العيادة'); return; }
   const data = {
     patientName: $('m-name').value.trim(),
-    phone: $('m-phone').value.trim(),
+    phone: cleanPhone($('m-phone').value),
     ageYears: parseInt($('m-years').value) || 0,
     ageMonths: parseInt($('m-months').value) || 0,
     visitType: $('m-type').value,
@@ -515,6 +519,13 @@ $('modal-book-form').addEventListener('submit', async e => {
       toast('تم تعديل الحجز');
     } else {
       const date = todayStr();
+      // منع التكرار — بس لو الاسم ورقم الهاتف الاتنين متطابقين
+      const daySnap = await db.collection('bookings').where('date', '==', date).get();
+      const dup = daySnap.docs.some(d => {
+        const x = d.data();
+        return cleanPhone(x.phone) === data.phone && x.patientName === data.patientName;
+      });
+      if (dup) { toast('تم الحجز من قبل بنفس الاسم ورقم الهاتف'); return; }
       const seq = await nextSeq(date, data.visitType);
       await db.collection('bookings').doc(`${date}-b-${seq}`).set({
         ...data, seq, date, scheduledTime: slotTime(seq),
@@ -617,6 +628,46 @@ function statusClass(s) {
 }
 function payLabel(s) { return s === 'paid' ? 'مدفوع' : 'غير مدفوع'; }
 
+// ---------- تنبيه حالة المريض ----------
+function alertFor(b) {
+  if (!b) return null;
+  if (b.patientAlert && b.patientAlert.text) return b.patientAlert;
+  return patientAlerts[cleanPhone(b.phone)] || null;
+}
+function alertBanner(b) {
+  const a = alertFor(b);
+  if (!a) return '';
+  return `<div class="patient-alert"><i data-lucide="alert-triangle"></i><span>⚠️ تنبيه — ${a.text}${a.by ? ` <small style="opacity:.7">(by ${a.by})</small>` : ''}</span></div>`;
+}
+async function setPatientAlert(id) {
+  const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
+  if (!b) return;
+  const cur = alertFor(b);
+  const n = prompt(`تنبيه حالة المريض — ${b.patientName}\n(يظهر لكل حجز قادم لنفس المريض وعند استعراض أي حجز له — سيب فاضي للمسح):`, cur ? cur.text : '');
+  if (n === null) return;
+  const text = n.trim();
+  try {
+    // نكتب التنبيه على كل حجوزات نفس المريض (بنفس الهاتف) — القديمة والجديدة تلقائياً عبر الخريطة
+    const snap = await db.collection('bookings').where('phone', '==', b.phone).get();
+    const batch = db.batch();
+    snap.docs.forEach(d => batch.update(d.ref, {
+      patientAlert: text ? { text, by: currentUser.name, at: Date.now() } : null
+    }));
+    if (text) patientAlerts[cleanPhone(b.phone)] = { text, by: currentUser.name, at: Date.now() };
+    else delete patientAlerts[cleanPhone(b.phone)];
+    await batch.commit();
+    toast(text ? 'تم حفظ تنبيه المريض' : 'تم مسح التنبيه');
+    await loadTodayData();
+    loadStats();
+  } catch (err) { toast('خطأ: ' + err.message); }
+}
+
+// تنظيف فوري لخانات التليفون (حذف أي حاجة غير رقمية + حد 11 رقم)
+['b-phone', 'm-phone'].forEach(id => {
+  const el = $(id);
+  if (el) el.addEventListener('input', () => { el.value = cleanPhone(el.value); });
+});
+
 // ---------- تسجيل الدخول ----------
 $('login-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -711,7 +762,8 @@ function renderUpcoming() {
   if (!upcomingBookings.length) { list.innerHTML = ''; return; }
   list.innerHTML = `<h3 style="color:var(--navy);font-size:15px;margin:18px 0 10px;display:flex;align-items:center;gap:7px"><i data-lucide="calendar-clock"></i> حجوزات قادمة</h3>` +
     upcomingBookings.map(b => `
-    <div class="booking-card">
+    <div class="booking-card${b.status === 'done' ? ' done' : ''}">
+      ${alertBanner(b)}
       <div class="b-head">
         <span class="b-name">#${b.seq} — ${b.patientName}</span>
         <span style="display:flex;align-items:center;gap:8px">
@@ -772,14 +824,17 @@ function toggleNotes() {
 
 function dashCardHTML(b, locked) {
   return `
-    <div class="booking-card" data-id="${b.id}">
+    <div class="booking-card${b.status === 'done' ? ' done' : ''}" data-id="${b.id}">
+      ${alertBanner(b)}
       <div class="b-head">
         <span class="b-name">#${b.seq} — ${b.patientName}</span>
         <span style="display:flex;align-items:center;gap:8px">
           <span class="b-num">${b.date}</span>
           ${!locked ? `<button class="btn-edit" onclick="openBookingModal([...todayBookings,...upcomingBookings].find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>` : ''}
           ${currentUser.role === 'doctor' ? `<button class="btn-edit" title="ملاحظة للطاقم" onclick="addStaffNote('${b.id}')"><i data-lucide="sticky-note"></i></button>` : ''}
+          ${currentUser.role === 'doctor' ? `<button class="btn-edit" title="تنبيه حالة المريض — يظهر في كل حجوزاته" onclick="setPatientAlert('${b.id}')" style="${alertFor(b) ? 'background:#fef3c7;color:#92400e' : ''}"><i data-lucide="flag"></i></button>` : ''}
           ${b.note ? '<span class="status-badge status-confirmed">📝 ملاحظة</span>' : ''}
+          ${alertFor(b) ? '<span class="status-badge status-done">🚩 تنبيه</span>' : ''}
         </span>
       </div>
       <div class="b-info">
@@ -876,7 +931,7 @@ function renderToday() {
     return;
   }
   list.innerHTML = rows.map(b => `
-    <div class="today-row" onclick="viewBooking('${b.id}')">
+    <div class="today-row${b.status === 'done' ? ' done' : ''}" onclick="viewBooking('${b.id}')">
       <span class="tr-num">#${b.seq}</span>
       <div class="tr-info">
         <strong>${b.patientName}</strong>
@@ -1365,6 +1420,13 @@ async function loadStats() {
     const t = todayStr();
     const todays = todaySnap.docs.map(d => d.data());
     const all = allSnap.docs.map(d => d.data());
+
+    // خريطة تنبيهات المرضى — آخر تنبيه لكل رقم هاتف
+    patientAlerts = {};
+    all.forEach(b => {
+      if (b.patientAlert && b.patientAlert.text && b.phone)
+        patientAlerts[cleanPhone(b.phone)] = b.patientAlert;
+    });
 
     const patients = new Set(all.map(b => b.phone || b.patientName)).size;
     const pending = todays.filter(b => !['done', 'cancelled'].includes(b.status)).length;
