@@ -260,6 +260,19 @@ input, select, textarea { font-family: var(--font); }
 .status-new { background: #dbeafe; color: #1d4ed8; }
 .status-confirmed { background: #dcfce7; color: #15803d; }
 .status-done { background: #ede9fe; color: #6d28d9; }
+
+/* تمييز الحجوزات اللي اتكشف فيها المريض */
+.today-row.done { border-color: #86efac; background: #f0fdf4; }
+.booking-card.done { border: 1.5px solid #86efac; background: linear-gradient(180deg, #f0fdf4 0%, #fff 55%); }
+
+/* بانر تنبيه حالة المريض */
+.patient-alert {
+  display: flex; align-items: flex-start; gap: 8px;
+  background: #fef3c7; border: 1.5px solid #fcd34d; color: #92400e;
+  border-radius: 10px; padding: 10px 14px; margin-bottom: 10px;
+  font-size: 13px; font-weight: 700; line-height: 1.6;
+}
+.patient-alert svg { width: 17px; height: 17px; flex-shrink: 0; margin-top: 2px; color: #d97706; }
 .status-cancelled { background: #fee2e2; color: #b91c1c; }
 
 /* ============================================================
