@@ -73,13 +73,15 @@ function goHome() { showView('home'); }
 // ---------- إيقاف / إعادة فتح الحجز لهذا اليوم (للطاقم فقط) ----------
 function updateHaltUI() {
   const row = $('halt-row');
-  if (!row) return;
-  row.classList.toggle('hidden', !currentUser);
+  if (row) row.classList.toggle('hidden', !currentUser);
   const stopped = appSettings.bookingHaltDate === todayStr();
-  const btn = $('halt-btn');
-  btn.textContent = stopped ? '✅ إعادة فتح الحجز' : '⛔ إيقاف الحجز لهذا اليوم';
-  btn.className = stopped ? 'btn-primary' : 'btn-danger';
-  $('halt-status').textContent = stopped ? '⛔ الحجز متوقف اليوم — المرضى لن يستطيعوا الحجز' : '';
+  const label = stopped ? '✅ إعادة فتح الحجز' : '⛔ إيقاف الحجز لهذا اليوم';
+  const status = stopped ? '⛔ الحجز متوقف اليوم — المرضى لن يستطيعوا الحجز' : '';
+  [['halt-btn', 'halt-status'], ['halt-btn-dash', 'halt-status-dash']].forEach(([b, s]) => {
+    const btn = $(b), st = $(s);
+    if (btn) { btn.textContent = label; btn.className = stopped ? 'btn-primary' : 'btn-danger'; }
+    if (st) st.textContent = status;
+  });
 }
 async function toggleBookingHalt() {
   const today = todayStr();
@@ -767,6 +769,7 @@ function showLoginError(msg) {
 // ---------- لوحة التحكم ----------
 async function enterDashboard() {
   await loadAppSettings();
+  updateHaltUI();
   await loadClinics();
   $('dash-greeting').textContent = `أهلاً، ${currentUser.name}`;
   $('dash-role').textContent = currentUser.role === 'doctor' ? 'دكتور' : 'ممرض / موظف';
@@ -814,7 +817,7 @@ async function loadTodayData() {
     db.collection('bookings').where('date', '>', t).orderBy('date').limit(50).get().catch(() => null)
   ]);
   todayBookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-  todayBookings.sort((a, b) => (a.seq || 0) - (b.seq || 0));
+  todayBookings.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (a.seq || 0) - (b.seq || 0));
   upcomingBookings = uSnap ? uSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
   currentShift = sSnap.exists ? { id: sSnap.id, ...sSnap.data() } : null;
   const tc = $('today-count'); if (tc) tc.textContent = todayBookings.length;
@@ -830,7 +833,7 @@ function renderUpcoming() {
   if (!upcomingBookings.length) { list.innerHTML = ''; return; }
   list.innerHTML = `<h3 style="color:var(--navy);font-size:15px;margin:18px 0 10px;display:flex;align-items:center;gap:7px"><i data-lucide="calendar-clock"></i> حجوزات قادمة</h3>` +
     upcomingBookings.map(b => `
-    <div class="booking-card${b.status === 'done' ? ' done' : ''}">
+    <div class="booking-card${b.status === 'done' ? ' done' : ''}${b.urgent ? ' urgent-card' : ''}">
       ${alertBanner(b)}
       <div class="b-head">
         <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
@@ -892,7 +895,7 @@ function toggleNotes() {
 
 function dashCardHTML(b, locked) {
   return `
-    <div class="booking-card${b.status === 'done' ? ' done' : ''}" data-id="${b.id}">
+    <div class="booking-card${b.status === 'done' ? ' done' : ''}${b.urgent ? ' urgent-card' : ''}" data-id="${b.id}">
       ${alertBanner(b)}
       <div class="b-head">
         <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
@@ -999,7 +1002,7 @@ function renderToday() {
     return;
   }
   list.innerHTML = rows.map(b => `
-    <div class="today-row${b.status === 'done' ? ' done' : ''}" onclick="viewBooking('${b.id}')">
+    <div class="today-row${b.status === 'done' ? ' done' : ''}${b.urgent ? ' urgent' : ''}" onclick="viewBooking('${b.id}')">
       <span class="tr-num${b.seq ? '' : ' urgent'}">${b.seq ? '#' + b.seq : '🚨'}</span>
       <div class="tr-info">
         <strong>${b.patientName}</strong>
@@ -1473,7 +1476,7 @@ function switchTab(name) {
   const pt = $('page-title'); if (pt) pt.textContent = TAB_TITLES[name] || '';
   toggleSidebar(false);
   if (name === 'patients') loadPatients();
-  if (name === 'today') loadTodayData();
+  if (name === 'today') { loadTodayData(); updateHaltUI(); }
   if (name === 'overview') loadStats();
   icons();
 }
