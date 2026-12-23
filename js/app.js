@@ -76,11 +76,11 @@ function updateHaltUI() {
   const row = $('halt-row');
   if (row) row.classList.toggle('hidden', !currentUser);
   const stopped = appSettings.bookingHaltDate === todayStr();
-  const label = stopped ? '✅ إعادة فتح الحجز' : '⛔ إيقاف الحجز لهذا اليوم';
+  const label = stopped ? '✅ إعادة فتح الحجز' : '⛔ إيقاف الحجز';
   const status = stopped ? '⛔ الحجز متوقف اليوم — المرضى لن يستطيعوا الحجز' : '';
   [['halt-btn', 'halt-status'], ['halt-btn-dash', 'halt-status-dash']].forEach(([b, s]) => {
     const btn = $(b), st = $(s);
-    if (btn) { btn.textContent = label; btn.className = stopped ? 'btn-primary' : 'btn-danger'; }
+    if (btn) { btn.textContent = label; btn.className = (stopped ? 'btn-primary' : 'btn-danger') + ' halt-btn'; }
     if (st) st.textContent = status;
   });
 }
