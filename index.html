@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://www.gstatic.com">
 <link rel="preconnect" href="https://unpkg.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=14">
+<link rel="stylesheet" href="css/style.css?v=15">
 </head>
 <body>
 
@@ -355,6 +355,9 @@
               <div><label>عنوان العيادة</label><input type="text" id="new-clinic-address" placeholder="الحي — الشارع — رقم"></div>
               <div><label>رابط الموقع على الخريطة</label><input type="url" id="new-clinic-map" placeholder="https://maps.google.com/..."></div>
             </div>
+            <div class="form-row">
+              <div><label>ميعاد حضور الدكتور / بداية الكشف</label><input type="time" id="new-clinic-arrival"></div>
+            </div>
             <button class="btn-primary" onclick="addClinic()"><i data-lucide="plus"></i> حفظ العيادة</button>
           </div>
 
@@ -444,6 +447,6 @@
 <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/firebase-config.js"></script>
-<script src="js/app.js?v=20"></script>
+<script src="js/app.js?v=21"></script>
 </body>
 </html>
