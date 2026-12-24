@@ -1181,7 +1181,8 @@ async function searchArchive() {
   if (date) q = q.where('date', '==', date);
   else q = q.where('date', '>=', daysAgoStr(90));
   const snap = await q.get();
-  let results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const dayResults = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  let results = dayResults;
 
   if (patient) {
     results = (await searchBookings(patient)).filter(b => !date || b.date === date);
@@ -1193,7 +1194,18 @@ async function searchArchive() {
     icons();
     return;
   }
-  list.innerHTML = results.map(b => `
+  // ملخص الإيرادات — يظهر لما الاستعلام بيوم معين (لكل حجوزات اليوم)
+  const paid = dayResults.filter(b => b.paymentStatus === 'paid');
+  const revenue = paid.reduce((s, b) => s + (parseFloat(b.fee) || 0), 0);
+  const unpaidCount = dayResults.filter(b => b.paymentStatus !== 'paid').length;
+  const summaryHtml = date ? `
+    <div class="arch-summary">
+      <div class="as-item"><i data-lucide="calendar-check"></i><div><strong>${dayResults.length}</strong><span>حجز</span></div></div>
+      <div class="as-item revenue"><i data-lucide="banknote"></i><div><strong>${revenue} ج.م</strong><span>إجمالي الإيرادات (${paid.length} مدفوع)</span></div></div>
+      <div class="as-item"><i data-lucide="clock"></i><div><strong>${unpaidCount}</strong><span>غير مدفوع</span></div></div>
+    </div>` : '';
+
+  list.innerHTML = summaryHtml + results.map(b => `
     <div class="booking-card">
       <div class="b-head">
         <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
