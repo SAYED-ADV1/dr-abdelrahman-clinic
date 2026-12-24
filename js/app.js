@@ -175,8 +175,11 @@ const STAFF_TAB_DEFS = [
 ];
 let currentTab = 'overview';
 
-function slotTime(seq) {
-  const [ah, am] = (appSettings.doctorArrival || '10:00').split(':').map(Number);
+function slotTime(seq, clinicId) {
+  // ميعاد حضور الدكتور مرتبط بالعيادة — لو مش محدد للعيادة نستخدم الإعداد العام
+  const clinic = clinics.find(c => c.id === clinicId);
+  const arrival = (clinic && clinic.arrival) || appSettings.doctorArrival || '10:00';
+  const [ah, am] = arrival.split(':').map(Number);
   const per = parseInt(appSettings.casesPerSlot) || 5;
   const slot = Math.floor((seq - 1) / per);
   let total = ah * 60 + am + slot * 30;
@@ -447,7 +450,7 @@ $('booking-form').addEventListener('submit', async e => {
       return;
     }
     docId = `${date}-b-${seq}`;
-    schedTime = slotTime(seq);
+    schedTime = slotTime(seq, clinic.id);
   }
 
   const data = {
@@ -557,7 +560,7 @@ $('modal-book-form').addEventListener('submit', async e => {
   try {
     if (id) {
       const old = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
-      if (old) data.scheduledTime = old.seq ? slotTime(old.seq) : null;
+      if (old) data.scheduledTime = old.seq ? slotTime(old.seq, old.clinicId) : null;
       await db.collection('bookings').doc(id).update(data);
       savedBooking = { ...(old || {}), ...data, id };
       toast('تم تعديل الحجز');
@@ -580,7 +583,7 @@ $('modal-book-form').addEventListener('submit', async e => {
         toast('تم تسجيل حجز مستعجل — اتصل بالمريض لترتيب الموعد');
       } else {
         const seq = await nextSeq(date, data.visitType);
-        const sched = slotTime(seq);
+        const sched = slotTime(seq, clinic.id);
         const docId = `${date}-b-${seq}`;
         savedBooking = { ...data, id: docId, seq, date, scheduledTime: sched,
           urgent: false, status: 'new', paymentStatus: 'unpaid', fee: 0,
@@ -1010,6 +1013,7 @@ function renderToday() {
         <span>${b.phone} — ${b.clinicName} — ${b.visitType}</span>
       </div>
       ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
+      <span class="pay-badge ${b.paymentStatus === 'paid' ? 'paid' : 'unpaid'}">${b.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</span>
       <button class="btn-primary tr-view" onclick="event.stopPropagation();viewBooking('${b.id}')"><i data-lucide="eye"></i> استعراض الحجز</button>
       ${currentUser && currentUser.role === 'doctor' ? `<button class="btn-danger tr-del" title="حذف الحجز" onclick="event.stopPropagation();deleteBooking('${b.id}')"><i data-lucide="trash-2"></i></button>` : ''}
     </div>`).join('');
@@ -1316,13 +1320,14 @@ async function addClinic() {
   const endTime = $('new-clinic-end').value || null;
   const address = $('new-clinic-address').value.trim() || null;
   const mapLink = $('new-clinic-map').value.trim() || null;
+  const arrival = $('new-clinic-arrival').value || null;
 
   if (editingClinicId) {
-    await db.collection('clinics').doc(editingClinicId).update({ name, days, startTime, endTime, address, mapLink });
+    await db.collection('clinics').doc(editingClinicId).update({ name, days, startTime, endTime, address, mapLink, arrival });
     editingClinicId = null;
     toast('تم تعديل العيادة');
   } else {
-    await db.collection('clinics').add({ name, days, startTime, endTime, address, mapLink });
+    await db.collection('clinics').add({ name, days, startTime, endTime, address, mapLink, arrival });
     toast('تمت إضافة العيادة');
   }
   $('new-clinic-name').value = '';
@@ -1330,6 +1335,7 @@ async function addClinic() {
   $('new-clinic-end').value = '';
   $('new-clinic-address').value = '';
   $('new-clinic-map').value = '';
+  $('new-clinic-arrival').value = '';
   renderDaysPicker();
   await loadClinics();
   renderClinicsManager();
@@ -1344,6 +1350,7 @@ function editClinic(id) {
   $('new-clinic-end').value = c.endTime || '';
   $('new-clinic-address').value = c.address || '';
   $('new-clinic-map').value = c.mapLink || '';
+  $('new-clinic-arrival').value = c.arrival || '';
   renderDaysPicker();
   (c.days || []).forEach(d => {
     const chip = $('clinic-days').children[d];
@@ -1360,7 +1367,7 @@ function renderClinicsManager() {
     <div class="clinic-item">
       <div>
         <div>${c.name}</div>
-        <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${fmtTime(c.startTime)} إلى ${fmtTime(c.endTime || '23:00')}` : ''}${c.address ? ` — ${c.address}` : ''}</div>
+        <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${fmtTime(c.startTime)} إلى ${fmtTime(c.endTime || '23:00')}` : ''}${c.arrival ? ` — كشف من ${fmtTime(c.arrival)}` : ''}${c.address ? ` — ${c.address}` : ''}</div>
       </div>
       <div class="clinic-actions">
         <button class="btn-edit" onclick="editClinic('${c.id}')">تعديل</button>
@@ -1401,6 +1408,7 @@ function renderClinicsSchedule() {
         </div>
         <div class="cs-row"><i data-lucide="calendar-days"></i><span>${days}</span></div>
         <div class="cs-row"><i data-lucide="clock"></i><span>${hours}</span></div>
+        ${c.arrival ? `<div class="cs-row"><i data-lucide="stethoscope"></i><span>ميعاد الكشف: ${fmtTime(c.arrival)}</span></div>` : ''}
         ${c.address ? `<div class="cs-row"><i data-lucide="map-pin"></i><span>${c.address}</span></div>` : ''}
         <a class="cs-map" href="${clinicMapUrl(c)}" target="_blank" rel="noopener"><i data-lucide="navigation"></i> الموقع على الخريطة</a>
       </div>`;
@@ -1575,6 +1583,12 @@ setInterval(() => {
     loadTodayData();
   }
 }, 15 * 60 * 1000);
+
+// استعادة الاتصال بـ Firestore لو النتقطع — بيحل مشكلة "client is offline"
+window.addEventListener('online', () => { try { db.enableNetwork(); } catch (e) {} });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { try { db.enableNetwork(); } catch (e) {} }
+});
 
 boot();
 
