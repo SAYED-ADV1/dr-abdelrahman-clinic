@@ -210,6 +210,9 @@ input, select, textarea { font-family: var(--font); }
   display: inline-flex; align-items: center; gap: 6px;
 }
 .halt-btn { padding: 8px 14px; font-size: 13px; border-radius: 10px; }
+.pay-badge { padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.pay-badge.paid { background: #dcfce7; color: #15803d; }
+.pay-badge.unpaid { background: #f1f5f9; color: #64748b; border: 1px solid var(--border); }
 .btn-edit {
   background: var(--blue-soft); color: var(--navy-3); border: none;
   border-radius: var(--radius-sm); padding: 8px 14px; font-size: 13px; font-weight: 700;
