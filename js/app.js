@@ -183,10 +183,10 @@ function slotTime(seq, clinicId) {
   const per = parseInt(appSettings.casesPerSlot) || 5;
   const slot = Math.floor((seq - 1) / per);
   let total = ah * 60 + am + slot * 30;
-  // تخطي وقت الاستراحة / الصلاة — مفيش كشف في الفترة دي
-  if (appSettings.breakStart && appSettings.breakEnd) {
-    const [bsh, bsm] = appSettings.breakStart.split(':').map(Number);
-    const [beh, bem] = appSettings.breakEnd.split(':').map(Number);
+  // تخطي وقت الاستراحة / الصلاة بتاع العيادة — مفيش كشف في الفترة دي
+  if (clinic && clinic.breakStart && clinic.breakEnd) {
+    const [bsh, bsm] = clinic.breakStart.split(':').map(Number);
+    const [beh, bem] = clinic.breakEnd.split(':').map(Number);
     const bs = bsh * 60 + bsm, be = beh * 60 + bem;
     if (be > bs && total >= bs) {
       total = total < be ? be + (total - bs) : total + (be - bs);
@@ -225,16 +225,10 @@ function applyStaffTabs() {
 
 async function saveScheduleSettings() {
   appSettings.bookingStart = $('set-book-start').value || '08:00';
-  appSettings.doctorArrival = $('set-arrival').value || '10:00';
   appSettings.casesPerSlot = Math.max(1, parseInt($('set-cases').value) || 5);
-  appSettings.breakStart = $('set-break-start').value || '';
-  appSettings.breakEnd = $('set-break-end').value || '';
   await db.collection('settings').doc('app').set({
     bookingStart: appSettings.bookingStart,
-    doctorArrival: appSettings.doctorArrival,
-    casesPerSlot: appSettings.casesPerSlot,
-    breakStart: appSettings.breakStart,
-    breakEnd: appSettings.breakEnd
+    casesPerSlot: appSettings.casesPerSlot
   }, { merge: true });
   toast('تم حفظ إعدادات المواعيد');
 }
@@ -792,10 +786,7 @@ async function enterDashboard() {
   $('app-tagline-input').value = appSettings.slogan || '';
   $('logo-preview').innerHTML = appSettings.logo ? `<img src="${appSettings.logo}">` : '';
   $('set-book-start').value = appSettings.bookingStart || '08:00';
-  $('set-arrival').value = appSettings.doctorArrival || '10:00';
   $('set-cases').value = appSettings.casesPerSlot || 5;
-  $('set-break-start').value = appSettings.breakStart || '';
-  $('set-break-end').value = appSettings.breakEnd || '';
 
   if (isDoctor) {
     renderClinicsManager();
@@ -1005,6 +996,7 @@ function renderToday() {
     icons();
     return;
   }
+  const canEditTime = currentUser && currentUser.role === 'doctor';
   list.innerHTML = rows.map(b => `
     <div class="today-row${b.status === 'done' ? ' done' : ''}${b.urgent ? ' urgent' : ''}" onclick="viewBooking('${b.id}')">
       <span class="tr-num${b.seq ? '' : ' urgent'}">${b.seq ? '#' + b.seq : '🚨'}</span>
@@ -1013,13 +1005,31 @@ function renderToday() {
         <span>${b.phone} — ${b.clinicName} — ${b.visitType}</span>
       </div>
       <div class="tr-side">
-        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
+        ${b.scheduledTime ? `<span class="time-badge${canEditTime ? ' editable' : ''}"${canEditTime ? ` onclick="event.stopPropagation();editBookingTime('${b.id}')" title="اضغط لتعديل موعد الكشف"` : ''}><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
         <span class="pay-badge ${b.paymentStatus === 'paid' ? 'paid' : 'unpaid'}">${b.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</span>
       </div>
       <button class="btn-primary tr-view" onclick="event.stopPropagation();viewBooking('${b.id}')"><i data-lucide="eye"></i> استعراض الحجز</button>
       ${currentUser && currentUser.role === 'doctor' ? `<button class="btn-danger tr-del" title="حذف الحجز" onclick="event.stopPropagation();deleteBooking('${b.id}')"><i data-lucide="trash-2"></i></button>` : ''}
     </div>`).join('');
   icons();
+}
+
+// تعديل موعد الكشف مباشرة من قائمة حجوزات اليوم — للدكتور فقط
+async function editBookingTime(id) {
+  if (!currentUser || currentUser.role !== 'doctor') return;
+  const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
+  if (!b || b.urgent) return;
+  const t = prompt('موعد الكشف الجديد (مثال: 14:30):', b.scheduledTime || '');
+  if (t === null) return;
+  const m = t.trim().match(/^(\d{1,2})[:：](\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) { toast('صيغة غير صحيحة — مثال: 14:30'); return; }
+  const nt = `${pad(+m[1])}:${m[2]}`;
+  try {
+    await db.collection('bookings').doc(id).update({ scheduledTime: nt });
+    b.scheduledTime = nt;
+    renderToday(); renderUpcoming();
+    toast('تم تعديل موعد الكشف');
+  } catch (e) { toast('خطأ: ' + e.message); }
 }
 
 async function deleteBooking(id) {
@@ -1323,13 +1333,15 @@ async function addClinic() {
   const address = $('new-clinic-address').value.trim() || null;
   const mapLink = $('new-clinic-map').value.trim() || null;
   const arrival = $('new-clinic-arrival').value || null;
+  const breakStart = $('new-clinic-break-start').value || null;
+  const breakEnd = $('new-clinic-break-end').value || null;
 
   if (editingClinicId) {
-    await db.collection('clinics').doc(editingClinicId).update({ name, days, startTime, endTime, address, mapLink, arrival });
+    await db.collection('clinics').doc(editingClinicId).update({ name, days, startTime, endTime, address, mapLink, arrival, breakStart, breakEnd });
     editingClinicId = null;
     toast('تم تعديل العيادة');
   } else {
-    await db.collection('clinics').add({ name, days, startTime, endTime, address, mapLink, arrival });
+    await db.collection('clinics').add({ name, days, startTime, endTime, address, mapLink, arrival, breakStart, breakEnd });
     toast('تمت إضافة العيادة');
   }
   $('new-clinic-name').value = '';
@@ -1338,6 +1350,8 @@ async function addClinic() {
   $('new-clinic-address').value = '';
   $('new-clinic-map').value = '';
   $('new-clinic-arrival').value = '';
+  $('new-clinic-break-start').value = '';
+  $('new-clinic-break-end').value = '';
   renderDaysPicker();
   await loadClinics();
   renderClinicsManager();
@@ -1353,6 +1367,8 @@ function editClinic(id) {
   $('new-clinic-address').value = c.address || '';
   $('new-clinic-map').value = c.mapLink || '';
   $('new-clinic-arrival').value = c.arrival || '';
+  $('new-clinic-break-start').value = c.breakStart || '';
+  $('new-clinic-break-end').value = c.breakEnd || '';
   renderDaysPicker();
   (c.days || []).forEach(d => {
     const chip = $('clinic-days').children[d];
@@ -1369,7 +1385,7 @@ function renderClinicsManager() {
     <div class="clinic-item">
       <div>
         <div>${c.name}</div>
-        <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${fmtTime(c.startTime)} إلى ${fmtTime(c.endTime || '23:00')}` : ''}${c.arrival ? ` — كشف من ${fmtTime(c.arrival)}` : ''}${c.address ? ` — ${c.address}` : ''}</div>
+        <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${fmtTime(c.startTime)} إلى ${fmtTime(c.endTime || '23:00')}` : ''}${c.arrival ? ` — كشف من ${fmtTime(c.arrival)}` : ''}${c.breakStart ? ` — استراحة ${fmtTime(c.breakStart)}-${fmtTime(c.breakEnd || '23:00')}` : ''}${c.address ? ` — ${c.address}` : ''}</div>
       </div>
       <div class="clinic-actions">
         <button class="btn-edit" onclick="editClinic('${c.id}')">تعديل</button>
