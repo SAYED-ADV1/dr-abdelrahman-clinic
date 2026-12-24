@@ -1012,8 +1012,10 @@ function renderToday() {
         <strong>${b.patientName}</strong>
         <span>${b.phone} — ${b.clinicName} — ${b.visitType}</span>
       </div>
-      ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
-      <span class="pay-badge ${b.paymentStatus === 'paid' ? 'paid' : 'unpaid'}">${b.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</span>
+      <div class="tr-side">
+        ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
+        <span class="pay-badge ${b.paymentStatus === 'paid' ? 'paid' : 'unpaid'}">${b.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</span>
+      </div>
       <button class="btn-primary tr-view" onclick="event.stopPropagation();viewBooking('${b.id}')"><i data-lucide="eye"></i> استعراض الحجز</button>
       ${currentUser && currentUser.role === 'doctor' ? `<button class="btn-danger tr-del" title="حذف الحجز" onclick="event.stopPropagation();deleteBooking('${b.id}')"><i data-lucide="trash-2"></i></button>` : ''}
     </div>`).join('');
