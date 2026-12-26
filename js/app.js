@@ -383,7 +383,7 @@ async function loadClinicsForBooking() {
   if (!clinics.length) await loadClinics();
   const sel = $('b-clinic');
   sel.innerHTML = '<option value="">اختر العيادة</option>';
-  clinics.forEach(c => {
+  clinics.filter(c => !c.hidden).forEach(c => {
     const opt = document.createElement('option');
     opt.value = c.id;
     opt.textContent = c.name;
@@ -507,6 +507,10 @@ async function nextSeq(date, visitType) {
 async function openBookingModal(b) {
   if (!clinics.length) await loadClinics();
   const isEdit = !!b;
+  if (isEdit && b.status === 'done' && currentUser.role !== 'doctor') {
+    toast('هذا الحجز "تم الكشف" — التعديل متاح للدكتور فقط');
+    return;
+  }
   $('modal-title').innerHTML = isEdit
     ? `<i data-lucide="pencil"></i> تعديل الحجز ${b.seq ? '#' + b.seq : '🚨 مستعجل'}`
     : `<i data-lucide="calendar-plus"></i> حجز موعد جديد`;
@@ -557,7 +561,11 @@ $('modal-book-form').addEventListener('submit', async e => {
   try {
     if (id) {
       const old = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
-      if (old) data.scheduledTime = old.seq ? slotTime(old.seq, old.clinicId) : null;
+      if (old && old.status === 'done' && currentUser.role !== 'doctor') {
+        toast('هذا الحجز "تم الكشف" — التعديل متاح للدكتور فقط');
+        return;
+      }
+      if (old) data.scheduledTime = old.seq ? slotTime(old.seq, clinic.id) : null;
       await db.collection('bookings').doc(id).update(data);
       savedBooking = { ...(old || {}), ...data, id };
       toast('تم تعديل الحجز');
@@ -815,6 +823,16 @@ async function enterDashboard() {
 }
 
 // ---------- بيانات اليوم ----------
+// فرز الحجوزات: العاجل أولاً، ثم حسب موعد الكشف (أي تعديل في الموعد بيعيد الترتيب تلقائياً)، ثم الرقم
+function sortBookings(list) {
+  const tk = b => b.scheduledTime || '99:99';
+  return list.sort((a, b) =>
+    (a.date || '').localeCompare(b.date || '') ||
+    (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) ||
+    tk(a).localeCompare(tk(b)) ||
+    (a.seq || 0) - (b.seq || 0));
+}
+
 let lastTodayFetch = 0;
 async function loadTodayData(force) {
   const t = todayStr();
@@ -829,7 +847,7 @@ async function loadTodayData(force) {
     db.collection('shifts').doc(t).get()
   ]);
   todayBookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-  todayBookings.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (a.seq || 0) - (b.seq || 0));
+  sortBookings(todayBookings);
   currentShift = sSnap.exists ? { id: sSnap.id, ...sSnap.data() } : null;
   const tc = $('today-count'); if (tc) tc.textContent = todayBookings.length;
   renderToday();
@@ -844,6 +862,7 @@ async function loadUpcomingData() {
   try {
     const uSnap = await db.collection('bookings').where('date', '>', t).orderBy('date').limit(50).get();
     upcomingBookings = uSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    sortBookings(upcomingBookings);
   } catch (e) { /* نتجاهل */ }
   renderUpcoming();
 }
@@ -860,7 +879,7 @@ function renderUpcoming() {
         <span class="b-name">${b.seq ? '#' + b.seq : '🚨'} — ${b.patientName}</span>
         <span style="display:flex;align-items:center;gap:8px">
           <span class="b-num">${b.date}</span>
-          <button class="btn-edit" onclick="openBookingModal(upcomingBookings.find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>
+          ${(currentUser.role === 'doctor' || b.status !== 'done') ? `<button class="btn-edit" onclick="openBookingModal(upcomingBookings.find(x=>x.id==='${b.id}'))"><i data-lucide="pencil"></i> تعديل</button>` : ''}
         </span>
       </div>
       <div class="b-info">
@@ -915,6 +934,8 @@ function toggleNotes() {
 }
 
 function dashCardHTML(b, locked) {
+  const isDoc = currentUser && currentUser.role === 'doctor';
+  const diagLocked = locked || !isDoc; // التشخيص والعلاج والمرفقات — للدكتور فقط
   return `
     <div class="booking-card${b.status === 'done' ? ' done' : ''}${b.urgent ? ' urgent-card' : ''}" data-id="${b.id}">
       ${alertBanner(b)}
@@ -953,15 +974,15 @@ function dashCardHTML(b, locked) {
       </div>
       <details class="diag-box">
         <summary>التشخيص والعلاج والمرفقات</summary>
-        <textarea class="f-diag" placeholder="التشخيص..." ${locked ? 'disabled' : ''}>${b.diagnosis || ''}</textarea>
-        <textarea class="f-treatment" placeholder="العلاج..." style="margin-top:8px" ${locked ? 'disabled' : ''}>${b.treatment || ''}</textarea>
+        <textarea class="f-diag" placeholder="التشخيص..." ${diagLocked ? 'disabled' : ''}>${b.diagnosis || ''}</textarea>
+        <textarea class="f-treatment" placeholder="العلاج..." style="margin-top:8px" ${diagLocked ? 'disabled' : ''}>${b.treatment || ''}</textarea>
         <div class="attach-box">
           <label>مرفقات (روشتة / تحاليل / أشعة — حتى 3 صور)</label>
           ${(b.attachments && b.attachments.length) ? `<div class="attach-list">${b.attachments.map(a => `<a href="${a.dataUrl}" target="_blank"><img src="${a.dataUrl}"></a>`).join('')}</div>` : ''}
-          <input type="file" class="f-files" accept="image/*" multiple ${locked ? 'disabled' : ''}>
+          <input type="file" class="f-files" accept="image/*" multiple ${diagLocked ? 'disabled' : ''}>
           <div class="attach-list preview"></div>
         </div>
-        <button class="btn-primary save-btn save-diag" style="margin-top:8px;padding:10px" ${locked ? 'disabled' : ''}>حفظ التشخيص والعلاج والمرفقات</button>
+        <button class="btn-primary save-btn save-diag" style="margin-top:8px;padding:10px" ${diagLocked ? 'disabled' : ''}>حفظ التشخيص والعلاج والمرفقات</button>
       </details>
     </div>`;
 }
@@ -1053,6 +1074,7 @@ async function editBookingTime(id) {
   try {
     await db.collection('bookings').doc(id).update({ scheduledTime: nt });
     b.scheduledTime = nt;
+    sortBookings(todayBookings); sortBookings(upcomingBookings);
     renderToday(); renderUpcoming();
     toast('تم تعديل موعد الكشف');
   } catch (e) { toast('خطأ: ' + e.message); }
@@ -1076,7 +1098,8 @@ async function deleteBooking(id) {
 function viewBooking(id) {
   const b = [...todayBookings, ...upcomingBookings].find(x => x.id === id);
   if (!b) return;
-  const locked = b.date === todayStr() && currentShift && currentShift.status === 'finalized';
+  const locked = (b.date === todayStr() && currentShift && currentShift.status === 'finalized')
+    || (b.status === 'done' && currentUser.role !== 'doctor'); // تم الكشف → مقفول على الموظفين
   const wrap = $('detail-content');
   wrap.innerHTML = dashCardHTML(b, locked);
   bindDashCard(wrap.querySelector('.booking-card'));
@@ -1423,15 +1446,34 @@ function renderClinicsManager() {
   box.innerHTML = clinics.map(c => `
     <div class="clinic-item">
       <div>
-        <div>${c.name}</div>
+        <div>${c.name}${c.hidden ? ' <span class="status-badge status-cancelled">مخفية عن المرضى</span>' : ''}</div>
         <div class="days">الأيام: ${(c.days || []).map(d => DAY_NAMES[d]).join('، ') || 'كل الأيام'}${c.startTime ? ` — من ${fmtTime(c.startTime)} إلى ${fmtTime(c.endTime || '23:00')}` : ''}${c.arrival ? ` — كشف من ${fmtTime(c.arrival)}` : ''}${c.breakStart ? ` — استراحة ${fmtTime(c.breakStart)}-${fmtTime(c.breakEnd || '23:00')}` : ''}${c.address ? ` — ${c.address}` : ''}</div>
       </div>
       <div class="clinic-actions">
+        <button class="btn-edit" onclick="toggleClinicVisibility('${c.id}')">${c.hidden ? 'إظهار' : 'إخفاء'}</button>
         <button class="btn-edit" onclick="editClinic('${c.id}')">تعديل</button>
         <button class="btn-danger" onclick="deleteClinic('${c.id}')">حذف</button>
       </div>
     </div>`).join('');
   icons();
+}
+
+// إظهار / إخفاء العيادة في قائمة حجز المرضى — للدكتور فقط
+async function toggleClinicVisibility(id) {
+  const c = clinics.find(x => x.id === id);
+  if (!c) return;
+  const hiding = !c.hidden;
+  if (!confirm(hiding
+    ? `إخفاء "${c.name}" من قائمة حجز المرضى؟`
+    : `إظهار "${c.name}" للمرضى في قائمة الحجز؟`)) return;
+  try {
+    await db.collection('clinics').doc(id).update({ hidden: hiding });
+    c.hidden = hiding;
+    renderClinicsManager();
+    renderClinicsSchedule();
+    loadClinicsForBooking();
+    toast(hiding ? `تم إخفاء "${c.name}" عن المرضى` : `تم إظهار "${c.name}" للمرضى`);
+  } catch (err) { toast('خطأ: ' + err.message); }
 }
 
 async function deleteClinic(id) {
@@ -1451,10 +1493,11 @@ function clinicMapUrl(c) {
 function renderClinicsSchedule() {
   const box = $('clinics-schedule');
   if (!box) return;
-  if (!clinics.length) { box.innerHTML = ''; return; }
+  const visible = clinics.filter(c => !c.hidden);
+  if (!visible.length) { box.innerHTML = ''; return; }
   const openToday = todayStr();
   box.innerHTML = `<h3 class="sched-title"><i data-lucide="map-pin"></i> مواعيد وأماكن العيادات</h3>` +
-    clinics.map(c => {
+    visible.map(c => {
       const isOpen = clinicOpenOn(c, openToday);
       const days = (c.days && c.days.length) ? c.days.map(d => DAY_NAMES[d]).join('، ') : 'كل أيام الأسبوع';
       const hours = c.startTime ? `${fmtTime(c.startTime)} — ${fmtTime(c.endTime || '23:00')}` : 'طوال اليوم';
