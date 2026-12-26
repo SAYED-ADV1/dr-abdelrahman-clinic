@@ -1,4 +1,4 @@
-const CACHE = 'clinic-app-v21';
+const CACHE = 'clinic-app-v22';
 const ASSETS = [
   './',
   './index.html',
