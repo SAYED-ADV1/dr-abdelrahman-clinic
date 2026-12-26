@@ -958,7 +958,7 @@ function dashCardHTML(b, locked) {
         ${b.scheduledTime ? `<span class="time-badge"><i data-lucide="clock"></i> ${fmtTime(b.scheduledTime)}</span>` : ''}
       </div>
       <div class="card-controls">
-        <select class="f-status" ${locked ? 'disabled' : ''}>
+        <select class="f-status" ${locked || !isDoc ? 'disabled' : ''}>
           ${['new','confirmed','done','cancelled'].map(s =>
             `<option value="${s}" ${b.status === s ? 'selected' : ''}>${statusLabel(s)}</option>`).join('')}
         </select>
