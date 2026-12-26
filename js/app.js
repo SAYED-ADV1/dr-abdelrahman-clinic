@@ -593,7 +593,8 @@ $('modal-book-form').addEventListener('submit', async e => {
     }
     closeBookingModal();
     try { if (savedBooking) showBookingPreview(savedBooking); } catch (e) { console.error(e); }
-    await loadTodayData();
+    await loadTodayData(true);
+    loadUpcomingData();
     loadStats();
   } catch (err) {
     toast('خطأ: ' + err.message);
@@ -806,7 +807,7 @@ async function enterDashboard() {
     renderStaffTabsPicker();
   }
 
-  await loadTodayData();
+  await loadTodayData(true);
   showView('dashboard');
   switchTab(appSettings.staffTabs && currentUser.role !== 'doctor' && !appSettings.staffTabs.includes('overview') ? appSettings.staffTabs[0] : 'overview');
   applyStaffTabs();
@@ -814,22 +815,37 @@ async function enterDashboard() {
 }
 
 // ---------- بيانات اليوم ----------
-async function loadTodayData() {
+let lastTodayFetch = 0;
+async function loadTodayData(force) {
   const t = todayStr();
-  const [bSnap, sSnap, uSnap] = await Promise.all([
+  // حارس: لو التبويب اتفتح من شوية متعيدش القراءة — نعرض البيانات المحفوظة
+  if (!force && Date.now() - lastTodayFetch < 120000) {
+    renderToday(); renderUpcoming(); renderShiftButton(); renderNotesBadge();
+    return;
+  }
+  lastTodayFetch = Date.now();
+  const [bSnap, sSnap] = await Promise.all([
     db.collection('bookings').where('date', '==', t).get(),
-    db.collection('shifts').doc(t).get(),
-    db.collection('bookings').where('date', '>', t).orderBy('date').limit(50).get().catch(() => null)
+    db.collection('shifts').doc(t).get()
   ]);
   todayBookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
   todayBookings.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (a.seq || 0) - (b.seq || 0));
-  upcomingBookings = uSnap ? uSnap.docs.map(d => ({ id: d.id, ...d.data() })) : [];
   currentShift = sSnap.exists ? { id: sSnap.id, ...sSnap.data() } : null;
   const tc = $('today-count'); if (tc) tc.textContent = todayBookings.length;
   renderToday();
   renderUpcoming();
   renderShiftButton();
   renderNotesBadge();
+}
+
+// الحجوزات القادمة بتتحمل بس لما تبويب "حجوزات اليوم" يتفتح — توفير قراءات
+async function loadUpcomingData() {
+  const t = todayStr();
+  try {
+    const uSnap = await db.collection('bookings').where('date', '>', t).orderBy('date').limit(50).get();
+    upcomingBookings = uSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { /* نتجاهل */ }
+  renderUpcoming();
 }
 
 function renderUpcoming() {
@@ -1051,7 +1067,8 @@ async function deleteBooking(id) {
     await db.collection('bookings').doc(id).delete();
     toast('تم حذف الحجز');
     if ($('detail-modal') && !$('detail-modal').classList.contains('hidden')) closeDetail();
-    await loadTodayData();
+    await loadTodayData(true);
+    loadUpcomingData();
     loadStats();
   } catch (err) { toast('خطأ: ' + err.message); }
 }
@@ -1526,7 +1543,7 @@ function switchTab(name) {
   const pt = $('page-title'); if (pt) pt.textContent = TAB_TITLES[name] || '';
   toggleSidebar(false);
   if (name === 'patients') loadPatients();
-  if (name === 'today') { loadTodayData(); updateHaltUI(); }
+  if (name === 'today') { loadTodayData(); loadUpcomingData(); updateHaltUI(); }
   if (name === 'overview') loadStats();
   icons();
 }
@@ -1536,7 +1553,7 @@ async function loadStats() {
   try {
     const [todaySnap, allSnap] = await Promise.all([
       db.collection('bookings').where('date', '==', todayStr()).get(),
-      db.collection('bookings').where('date', '>=', daysAgoStr(14)).get()
+      db.collection('bookings').where('date', '>=', daysAgoStr(8)).get()
     ]);
     const t = todayStr();
     const todays = todaySnap.docs.map(d => d.data());
@@ -1614,6 +1631,7 @@ setInterval(() => {
   if (currentUser && document.visibilityState === 'visible' &&
       active && active.id === 'view-dashboard' && currentTab === 'today') {
     loadTodayData();
+    loadUpcomingData();
   }
 }, 15 * 60 * 1000);
 
