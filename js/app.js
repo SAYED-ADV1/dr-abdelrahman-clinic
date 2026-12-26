@@ -158,12 +158,15 @@ function checkClinicDay() {
 async function loadAppSettings() {
   try {
     const d = await db.collection('settings').doc('app').get();
-    if (d.exists) appSettings = {
-      appName: DEFAULT_APP_NAME, logo: '', slogan: '',
-      bookingStart: '08:00', doctorArrival: '10:00',
-      casesPerSlot: 5, staffTabs: ['today', 'settings'],
-      ...d.data()
-    };
+    if (d.exists) {
+      appSettings = {
+        appName: DEFAULT_APP_NAME, logo: '', slogan: '',
+        bookingStart: '08:00', doctorArrival: '10:00',
+        casesPerSlot: 5, staffTabs: ['today', 'settings'],
+        ...d.data()
+      };
+      patientAlerts = d.data().patientAlerts || {};
+    }
   } catch (e) { /* نتجاهل */ }
   applyAppSettings();
 }
@@ -724,6 +727,14 @@ async function setPatientAlert(id) {
     if (text) patientAlerts[cleanPhone(b.phone)] = { text, by: currentUser.name, at: Date.now() };
     else delete patientAlerts[cleanPhone(b.phone)];
     await batch.commit();
+    // حفظ خريطة التنبيهات في الإعدادات — بدل قراءة كل الحجوزات
+    try {
+      await db.collection('settings').doc('app').update({
+        [`patientAlerts.${cleanPhone(b.phone)}`]: text
+          ? { text, by: currentUser.name, at: Date.now() }
+          : FieldValue.delete()
+      });
+    } catch (e) { /* تجاهل */ }
     toast(text ? 'تم حفظ تنبيه المريض' : 'تم مسح التنبيه');
     await loadTodayData();
     loadStats();
@@ -796,7 +807,6 @@ async function enterDashboard() {
   }
 
   await loadTodayData();
-  loadPatients();
   showView('dashboard');
   switchTab(appSettings.staffTabs && currentUser.role !== 'doctor' && !appSettings.staffTabs.includes('overview') ? appSettings.staffTabs[0] : 'overview');
   applyStaffTabs();
@@ -1526,18 +1536,11 @@ async function loadStats() {
   try {
     const [todaySnap, allSnap] = await Promise.all([
       db.collection('bookings').where('date', '==', todayStr()).get(),
-      db.collection('bookings').where('date', '>=', daysAgoStr(180)).get()
+      db.collection('bookings').where('date', '>=', daysAgoStr(14)).get()
     ]);
     const t = todayStr();
     const todays = todaySnap.docs.map(d => d.data());
     const all = allSnap.docs.map(d => d.data());
-
-    // خريطة تنبيهات المرضى — آخر تنبيه لكل رقم هاتف
-    patientAlerts = {};
-    all.forEach(b => {
-      if (b.patientAlert && b.patientAlert.text && b.phone)
-        patientAlerts[cleanPhone(b.phone)] = b.patientAlert;
-    });
 
     const patients = new Set(all.map(b => b.phone || b.patientName)).size;
     const pending = todays.filter(b => !['done', 'cancelled'].includes(b.status)).length;
