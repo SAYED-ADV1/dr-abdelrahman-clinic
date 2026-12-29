@@ -17,6 +17,7 @@ let clinics = [];
 let patientAlerts = {}; // phone → آخر تنبيه حالة مريض من الدكتور
 let todayBookings = [];
 let allPatients = [];
+let patientsLoadedAt = 0;
 let currentShift = null;
 let upcomingBookings = [];
 let recognition = null;
@@ -603,7 +604,8 @@ $('modal-book-form').addEventListener('submit', async e => {
     try { if (savedBooking) showBookingPreview(savedBooking); } catch (e) { console.error(e); }
     await loadTodayData(true);
     loadUpcomingData();
-    loadStats();
+    loadStats(true);
+    patientsLoadedAt = 0; // حجز جديد → حدّث قايمة المرضى
   } catch (err) {
     toast('خطأ: ' + err.message);
   }
@@ -746,7 +748,6 @@ async function setPatientAlert(id) {
     } catch (e) { /* تجاهل */ }
     toast(text ? 'تم حفظ تنبيه المريض' : 'تم مسح التنبيه');
     await loadTodayData();
-    loadStats();
   } catch (err) { toast('خطأ: ' + err.message); }
 }
 
@@ -819,7 +820,7 @@ async function enterDashboard() {
   showView('dashboard');
   switchTab(appSettings.staffTabs && currentUser.role !== 'doctor' && !appSettings.staffTabs.includes('overview') ? appSettings.staffTabs[0] : 'overview');
   applyStaffTabs();
-  loadStats();
+  loadStats(true);
 }
 
 // ---------- بيانات اليوم ----------
@@ -837,7 +838,7 @@ let lastTodayFetch = 0;
 async function loadTodayData(force) {
   const t = todayStr();
   // حارس: لو التبويب اتفتح من شوية متعيدش القراءة — نعرض البيانات المحفوظة
-  if (!force && Date.now() - lastTodayFetch < 120000) {
+  if (!force && Date.now() - lastTodayFetch < 300000) {
     renderToday(); renderUpcoming(); renderShiftButton(); renderNotesBadge();
     return;
   }
@@ -1091,7 +1092,8 @@ async function deleteBooking(id) {
     if ($('detail-modal') && !$('detail-modal').classList.contains('hidden')) closeDetail();
     await loadTodayData(true);
     loadUpcomingData();
-    loadStats();
+    loadStats(true);
+    patientsLoadedAt = 0;
   } catch (err) { toast('خطأ: ' + err.message); }
 }
 
@@ -1286,7 +1288,10 @@ function clearArchive() {
 
 // ---------- المرضى ----------
 async function loadPatients() {
-  const snap = await db.collection('bookings').where('date', '>=', daysAgoStr(365)).get();
+  // كاش 10 دقايق — القايمة بتقرا حجم كبير من السجلات فممنوع تتحدث مع كل فتحة
+  if (Date.now() - patientsLoadedAt < 600000) { renderPatients(); return; }
+  patientsLoadedAt = Date.now();
+  const snap = await db.collection('bookings').where('date', '>=', daysAgoStr(90)).get();
   const map = {};
   snap.docs.forEach(d => {
     const b = d.data();
@@ -1592,7 +1597,11 @@ function switchTab(name) {
 }
 
 // ---------- نظرة عامة: إحصائيات ورسوم ----------
-async function loadStats() {
+let lastStatsFetch = 0;
+async function loadStats(force) {
+  // كاش 5 دقايق — الإحصائيات بتقرا يوم + آخر 8 أيام كل فتحة
+  if (!force && Date.now() - lastStatsFetch < 300000) return;
+  lastStatsFetch = Date.now();
   try {
     const [todaySnap, allSnap] = await Promise.all([
       db.collection('bookings').where('date', '==', todayStr()).get(),
